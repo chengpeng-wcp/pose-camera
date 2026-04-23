@@ -9,6 +9,7 @@ docs/
   development/
     PROJECT_STRUCTURE.md
     TECHNICAL_DESIGN.md
+    UI_IMPLEMENTATION_PLAN.md
   progress/
     PROGRESS_TRACKER.md
   requirements/
@@ -19,6 +20,7 @@ docs/
 
 - 产品需求文档：[PRD](D:/Github/pose-camera/docs/requirements/PRD.md)
 - 技术设计文档：[TECHNICAL_DESIGN](D:/Github/pose-camera/docs/development/TECHNICAL_DESIGN.md)
+- UI 实施计划：[UI_IMPLEMENTATION_PLAN](D:/Github/pose-camera/docs/development/UI_IMPLEMENTATION_PLAN.md)
 - 项目结构说明：[PROJECT_STRUCTURE](D:/Github/pose-camera/docs/development/PROJECT_STRUCTURE.md)
 - 项目进度追踪：[PROGRESS_TRACKER](D:/Github/pose-camera/docs/progress/PROGRESS_TRACKER.md)
 
