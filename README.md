@@ -14,6 +14,9 @@ docs/
     PROGRESS_TRACKER.md
   requirements/
     PRD.md
+apps/
+  api/
+  mobile/
 ```
 
 ## 快速入口

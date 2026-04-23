@@ -1,0 +1,118 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum CategoryType {
+  scene
+  people_count
+  style
+}
+
+enum PoseStatus {
+  draft
+  published
+  archived
+}
+
+enum TemplateSourceType {
+  official
+  user_upload
+}
+
+enum MembershipStatus {
+  inactive
+  active
+  expired
+}
+
+model User {
+  id               String             @id @default(cuid())
+  phone            String?            @unique
+  openid           String?            @unique
+  deviceId         String?            @unique
+  nickname         String
+  avatarUrl        String?
+  membershipStatus MembershipStatus   @default(inactive)
+  favorites        Favorite[]
+  templates        ReferenceTemplate[]
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+}
+
+model PoseCategory {
+  id         String                 @id @default(cuid())
+  name       String
+  type       CategoryType
+  sortOrder  Int                    @default(0)
+  relations  PoseCategoryRelation[]
+  createdAt  DateTime               @default(now())
+  updatedAt  DateTime               @updatedAt
+}
+
+model Pose {
+  id              String                 @id @default(cuid())
+  title           String
+  coverUrl        String?
+  sampleImageUrl  String?
+  description     String?
+  tips            String?
+  peopleCount     Int                    @default(1)
+  difficulty      Int                    @default(1)
+  isFeatured      Boolean                @default(false)
+  status          PoseStatus             @default(draft)
+  categories      PoseCategoryRelation[]
+  keypoints       PoseKeypoint[]
+  favorites       Favorite[]
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+}
+
+model PoseCategoryRelation {
+  id         String       @id @default(cuid())
+  poseId     String
+  categoryId String
+  pose       Pose         @relation(fields: [poseId], references: [id], onDelete: Cascade)
+  category   PoseCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([poseId, categoryId])
+}
+
+model PoseKeypoint {
+  id           String   @id @default(cuid())
+  poseId        String
+  version       Int      @default(1)
+  keypointsJson Json
+  outlineJson   Json?
+  pose          Pose     @relation(fields: [poseId], references: [id], onDelete: Cascade)
+  createdAt     DateTime @default(now())
+}
+
+model Favorite {
+  id        String   @id @default(cuid())
+  userId    String
+  poseId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pose      Pose     @relation(fields: [poseId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, poseId])
+}
+
+model ReferenceTemplate {
+  id            String             @id @default(cuid())
+  title         String
+  imageUrl      String
+  outlineJson   Json?
+  keypointsJson Json?
+  sourceType    TemplateSourceType @default(official)
+  status        PoseStatus         @default(draft)
+  creatorId     String?
+  creator       User?              @relation(fields: [creatorId], references: [id], onDelete: SetNull)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+}

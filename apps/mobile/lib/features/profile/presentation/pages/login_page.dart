@@ -53,36 +53,36 @@ class LoginPage extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 20),
-                _LoginButton(
+                const _LoginButton(
                   label: '微信登录',
                   icon: Icons.chat_bubble_outline,
                   expanded: true,
-                  onTap: () {},
+                  onTap: _noop,
                 ),
                 const SizedBox(height: 14),
-                Row(
+                const Row(
                   children: [
                     Expanded(
                       child: _LoginButton(
                         label: '谷歌登录',
                         icon: Icons.g_mobiledata,
-                        onTap: () {},
+                        onTap: _noop,
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    SizedBox(width: 12),
                     Expanded(
                       child: _LoginButton(
                         label: 'Apple 登录',
                         icon: Icons.apple,
-                        onTap: () {},
+                        onTap: _noop,
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 16),
-                Row(
+                const Row(
                   mainAxisAlignment: MainAxisAlignment.center,
-                  children: const [
+                  children: [
                     Icon(Icons.radio_button_unchecked, size: 18, color: Colors.white38),
                     SizedBox(width: 8),
                     Text('已阅读并同意', style: TextStyle(color: Colors.white54)),
@@ -134,3 +134,5 @@ class _LoginButton extends StatelessWidget {
     );
   }
 }
+
+void _noop() {}

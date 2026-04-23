@@ -1,25 +1,51 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../../app/router.dart';
 
-class CameraPage extends StatelessWidget {
+class CameraPage extends StatefulWidget {
   const CameraPage({super.key});
+
+  @override
+  State<CameraPage> createState() => _CameraPageState();
+}
+
+class _CameraPageState extends State<CameraPage> {
+  double overlayOpacity = 0.72;
+  int selectedZoom = 2;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.black,
       body: SafeArea(
         child: Column(
           children: [
             const _CameraHeader(),
             Expanded(
               child: Stack(
-                children: const [
-                  _PreviewArea(),
-                  _GridOverlay(),
-                  _PoseOverlay(),
-                  _ActionRail(),
-                  _ZoomSelector(),
+                children: [
+                  const _PreviewArea(),
+                  const _GridOverlay(),
+                  _PoseOverlay(opacity: overlayOpacity),
+                  const _ActionRail(),
+                  _OpacitySlider(
+                    value: overlayOpacity,
+                    onChanged: (value) {
+                      setState(() {
+                        overlayOpacity = value;
+                      });
+                    },
+                  ),
+                  _ZoomSelector(
+                    selectedIndex: selectedZoom,
+                    onSelected: (index) {
+                      setState(() {
+                        selectedZoom = index;
+                      });
+                    },
+                  ),
                 ],
               ),
             ),
@@ -44,7 +70,7 @@ class _CameraHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
       child: Row(
         children: [
           _CircleIconButton(
@@ -55,9 +81,28 @@ class _CameraHeader extends StatelessWidget {
           ),
           const Expanded(
             child: Center(
-              child: Text(
-                'Pose鸭',
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Colors.black,
+                  borderRadius: BorderRadius.all(Radius.circular(18)),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black54,
+                      blurRadius: 12,
+                    ),
+                  ],
+                ),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                  child: Text(
+                    'Pose鸭',
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w900,
+                      color: Color(0xFFD7FF2F),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -73,13 +118,7 @@ class _PreviewArea extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 0),
-      decoration: BoxDecoration(
-        color: const Color(0xFFCCCCCC),
-        borderRadius: BorderRadius.circular(12),
-      ),
-    );
+    return Container(color: const Color(0xFFD0D0D0));
   }
 }
 
@@ -89,57 +128,71 @@ class _GridOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IgnorePointer(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            return Column(
-              children: List.generate(3, (row) {
-                return Expanded(
-                  child: Row(
-                    children: List.generate(3, (col) {
-                      return Expanded(
-                        child: Container(
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.12),
-                            ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return Column(
+            children: List.generate(3, (_) {
+              return Expanded(
+                child: Row(
+                  children: List.generate(3, (_) {
+                    return Expanded(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.14),
                           ),
                         ),
-                      );
-                    }),
-                  ),
-                );
-              }),
-            );
-          },
-        ),
+                      ),
+                    );
+                  }),
+                ),
+              );
+            }),
+          );
+        },
       ),
     );
   }
 }
 
 class _PoseOverlay extends StatelessWidget {
-  const _PoseOverlay();
+  const _PoseOverlay({required this.opacity});
+
+  final double opacity;
 
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Container(
-        width: 180,
-        height: 280,
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(100),
-          border: Border.all(
-            color: const Color(0xFFD7FF2F).withValues(alpha: 0.5),
-            width: 2,
-          ),
-        ),
-        child: const Center(
-          child: Text(
-            'Pose Overlay',
-            style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w600),
+      child: Opacity(
+        opacity: opacity,
+        child: Transform.rotate(
+          angle: -math.pi / 24,
+          child: Container(
+            width: 188,
+            height: 316,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(110),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.7),
+                width: 2.5,
+              ),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.white.withValues(alpha: 0.14),
+                  const Color(0xFFD7FF2F).withValues(alpha: 0.22),
+                  Colors.white.withValues(alpha: 0.1),
+                ],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  blurRadius: 20,
+                  spreadRadius: 2,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -161,8 +214,8 @@ class _ActionRail extends StatelessWidget {
     ];
 
     return Positioned(
-      top: 24,
-      right: 22,
+      top: 20,
+      right: 18,
       child: Column(
         children: items
             .map(
@@ -170,11 +223,15 @@ class _ActionRail extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 18),
                 child: Column(
                   children: [
-                    Icon(item.$2, color: Colors.white, size: 24),
-                    const SizedBox(height: 4),
+                    Icon(item.$2, color: Colors.white, size: 28),
+                    const SizedBox(height: 6),
                     Text(
                       item.$1,
-                      style: const TextStyle(fontSize: 12, color: Colors.white70),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ],
                 ),
@@ -187,38 +244,87 @@ class _ActionRail extends StatelessWidget {
 }
 
 class _ZoomSelector extends StatelessWidget {
-  const _ZoomSelector();
+  const _ZoomSelector({
+    required this.selectedIndex,
+    required this.onSelected,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
 
   @override
   Widget build(BuildContext context) {
     const values = ['0.5', '1', '1.5x', '2', '5'];
 
     return Positioned(
-      bottom: 28,
+      bottom: 16,
       left: 0,
       right: 0,
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
-        children: values.map((value) {
-          final selected = value == '1.5x';
-          return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: selected ? const Color(0xFF3A3A3A) : Colors.transparent,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Text(
-                value,
-                style: TextStyle(
-                  color: selected ? const Color(0xFFD7FF2F) : Colors.white70,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+        children: List.generate(values.length, (index) {
+          final selected = index == selectedIndex;
+          return GestureDetector(
+            onTap: () => onSelected(index),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: selected ? const Color(0xFF4A4A4A) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  values[index],
+                  style: TextStyle(
+                    color: selected ? const Color(0xFFD7FF2F) : Colors.white70,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
                 ),
               ),
             ),
           );
-        }).toList(),
+        }),
+      ),
+    );
+  }
+}
+
+class _OpacitySlider extends StatelessWidget {
+  const _OpacitySlider({
+    required this.value,
+    required this.onChanged,
+  });
+
+  final double value;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      right: 24,
+      bottom: 36,
+      child: SizedBox(
+        height: 122,
+        child: RotatedBox(
+          quarterTurns: 3,
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 3,
+              activeTrackColor: Colors.white,
+              inactiveTrackColor: Colors.white24,
+              thumbColor: const Color(0xFFD7FF2F),
+              overlayColor: const Color(0xFFD7FF2F).withValues(alpha: 0.16),
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+            ),
+            child: Slider(
+              value: value,
+              min: 0.2,
+              max: 1,
+              onChanged: onChanged,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -236,7 +342,7 @@ class _BottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
+      padding: const EdgeInsets.fromLTRB(28, 16, 28, 24),
       color: Colors.black,
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -247,11 +353,11 @@ class _BottomBar extends StatelessWidget {
             onTap: onPoseLibraryTap,
           ),
           Container(
-            width: 88,
-            height: 88,
+            width: 92,
+            height: 92,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: const Color(0xFF3A3A3A), width: 8),
+              border: Border.all(color: const Color(0xFF4A4A4A), width: 8),
               color: Colors.white,
             ),
           ),
