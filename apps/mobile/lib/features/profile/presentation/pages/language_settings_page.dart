@@ -19,10 +19,13 @@ class LanguageSettingsPage extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
               decoration: BoxDecoration(
-                color: selected ? const Color(0xFF3A381C) : const Color(0xFF232323),
+                color: selected
+                    ? const Color(0xFF3A381C)
+                    : const Color(0xFF232323),
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(
-                  color: selected ? const Color(0xFFD7FF2F) : Colors.transparent,
+                  color:
+                      selected ? const Color(0xFFD7FF2F) : Colors.transparent,
                 ),
               ),
               child: Row(
@@ -30,7 +33,8 @@ class LanguageSettingsPage extends StatelessWidget {
                   Expanded(
                     child: Text(
                       item,
-                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                      style: const TextStyle(
+                          fontSize: 18, fontWeight: FontWeight.w600),
                     ),
                   ),
                   if (selected)

@@ -112,7 +112,8 @@ class ProfilePage extends StatelessWidget {
             child: Column(
               children: [
                 for (final item in items)
-                  _ProfileItem(title: item.$1, value: item.$2, routeName: item.$3),
+                  _ProfileItem(
+                      title: item.$1, value: item.$2, routeName: item.$3),
               ],
             ),
           ),

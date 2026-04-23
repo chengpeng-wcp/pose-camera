@@ -6,7 +6,7 @@ void main() {
   testWidgets('renders camera entry shell', (WidgetTester tester) async {
     await tester.pumpWidget(const PoseDuckApp());
 
-    expect(find.text('Pose库'), findsOneWidget);
-    expect(find.text('相册'), findsOneWidget);
+    expect(find.text('Pose Library'), findsOneWidget);
+    expect(find.text('Album'), findsOneWidget);
   });
 }

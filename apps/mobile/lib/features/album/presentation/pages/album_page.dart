@@ -48,11 +48,11 @@ class _AlbumPageState extends State<AlbumPage> {
                         key: ValueKey(selectionMode),
                         gridDelegate:
                             const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 3,
-                              crossAxisSpacing: 12,
-                              mainAxisSpacing: 12,
-                              childAspectRatio: 0.78,
-                            ),
+                          crossAxisCount: 3,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 12,
+                          childAspectRatio: 0.78,
+                        ),
                         itemCount: 5,
                         itemBuilder: (context, index) {
                           final selected = selectedIndexes.contains(index);
@@ -87,8 +87,10 @@ class _AlbumPageState extends State<AlbumPage> {
                                             shape: BoxShape.circle,
                                             color: selected
                                                 ? const Color(0xFFD7FF2F)
-                                                : Colors.white.withValues(alpha: 0.18),
-                                            border: Border.all(color: Colors.white),
+                                                : Colors.white
+                                                    .withValues(alpha: 0.18),
+                                            border:
+                                                Border.all(color: Colors.white),
                                           ),
                                           child: selected
                                               ? const Icon(
@@ -118,7 +120,8 @@ class _AlbumPageState extends State<AlbumPage> {
                       backgroundColor: Colors.white,
                       foregroundColor: Colors.black,
                       side: BorderSide.none,
-                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 22, vertical: 14),
                     ),
                     child: const Text('删除'),
                   ),
@@ -128,7 +131,8 @@ class _AlbumPageState extends State<AlbumPage> {
                     style: FilledButton.styleFrom(
                       backgroundColor: const Color(0xFFD7FF2F),
                       foregroundColor: Colors.black,
-                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 22, vertical: 14),
                     ),
                     child: const Text('保存到手机相册'),
                   ),

@@ -36,10 +36,12 @@ class PrivacyPolicyPage extends StatelessWidget {
                   text,
                   style: TextStyle(
                     fontSize: text.contains('欢迎') ? 24 : 15,
-                    fontWeight: text.contains(RegExp(r'^\d')) || text.contains('欢迎')
-                        ? FontWeight.w700
-                        : FontWeight.w400,
-                    color: text.contains('最后更新时间') ? Colors.white54 : Colors.white,
+                    fontWeight:
+                        text.contains(RegExp(r'^\d')) || text.contains('欢迎')
+                            ? FontWeight.w700
+                            : FontWeight.w400,
+                    color:
+                        text.contains('最后更新时间') ? Colors.white54 : Colors.white,
                     height: 1.6,
                   ),
                 ),

@@ -25,7 +25,8 @@ class LoginPage extends StatelessWidget {
                     const Spacer(),
                     const Text(
                       '欢迎登录 Pose 相机',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                      style:
+                          TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
                     ),
                     const Spacer(),
                     IconButton(
@@ -83,7 +84,8 @@ class LoginPage extends StatelessWidget {
                 const Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(Icons.radio_button_unchecked, size: 18, color: Colors.white38),
+                    Icon(Icons.radio_button_unchecked,
+                        size: 18, color: Colors.white38),
                     SizedBox(width: 8),
                     Text('已阅读并同意', style: TextStyle(color: Colors.white54)),
                     SizedBox(width: 8),
@@ -126,7 +128,8 @@ class _LoginButton extends StatelessWidget {
         style: ElevatedButton.styleFrom(
           backgroundColor: const Color(0xFF3A3A3A),
           foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         ),
         icon: Icon(icon),
         label: Text(label),

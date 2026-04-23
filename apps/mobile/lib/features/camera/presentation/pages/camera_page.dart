@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../../app/router.dart';
+import '../../../pose_library/data/pose_library_models.dart';
+import '../../../pose_library/presentation/pose_selection_store.dart';
 
 class CameraPage extends StatefulWidget {
   const CameraPage({super.key});
@@ -24,29 +26,35 @@ class _CameraPageState extends State<CameraPage> {
           children: [
             const _CameraHeader(),
             Expanded(
-              child: Stack(
-                children: [
-                  const _PreviewArea(),
-                  const _GridOverlay(),
-                  _PoseOverlay(opacity: overlayOpacity),
-                  const _ActionRail(),
-                  _OpacitySlider(
-                    value: overlayOpacity,
-                    onChanged: (value) {
-                      setState(() {
-                        overlayOpacity = value;
-                      });
-                    },
-                  ),
-                  _ZoomSelector(
-                    selectedIndex: selectedZoom,
-                    onSelected: (index) {
-                      setState(() {
-                        selectedZoom = index;
-                      });
-                    },
-                  ),
-                ],
+              child: ValueListenableBuilder<PoseItem?>(
+                valueListenable: PoseSelectionStore.selectedPose,
+                builder: (context, pose, child) {
+                  return Stack(
+                    children: [
+                      _PreviewArea(pose: pose),
+                      const _GridOverlay(),
+                      _PoseOverlay(opacity: overlayOpacity),
+                      _SelectedPoseChip(pose: pose),
+                      const _ActionRail(),
+                      _OpacitySlider(
+                        value: overlayOpacity,
+                        onChanged: (value) {
+                          setState(() {
+                            overlayOpacity = value;
+                          });
+                        },
+                      ),
+                      _ZoomSelector(
+                        selectedIndex: selectedZoom,
+                        onSelected: (index) {
+                          setState(() {
+                            selectedZoom = index;
+                          });
+                        },
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
             _BottomBar(
@@ -95,7 +103,7 @@ class _CameraHeader extends StatelessWidget {
                 child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                   child: Text(
-                    'Pose鸭',
+                    'PoseDuck',
                     style: TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.w900,
@@ -114,11 +122,86 @@ class _CameraHeader extends StatelessWidget {
 }
 
 class _PreviewArea extends StatelessWidget {
-  const _PreviewArea();
+  const _PreviewArea({required this.pose});
+
+  final PoseItem? pose;
 
   @override
   Widget build(BuildContext context) {
+    if (pose?.sampleImageUrl != null) {
+      return Positioned.fill(
+        child: Image.network(
+          pose!.sampleImageUrl!,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) {
+            return Container(color: const Color(0xFFD0D0D0));
+          },
+        ),
+      );
+    }
+
     return Container(color: const Color(0xFFD0D0D0));
+  }
+}
+
+class _SelectedPoseChip extends StatelessWidget {
+  const _SelectedPoseChip({required this.pose});
+
+  final PoseItem? pose;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      left: 18,
+      top: 18,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.54),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white24),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Selected Pose',
+                style: TextStyle(
+                  color: Colors.white70,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                pose?.title ?? 'Pick one from Pose Library',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (pose?.tips != null) ...[
+                const SizedBox(height: 4),
+                SizedBox(
+                  width: 220,
+                  child: Text(
+                    pose!.tips!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -206,11 +289,11 @@ class _ActionRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const items = [
-      ('翻转', Icons.cameraswitch_outlined),
-      ('闪光灯', Icons.flash_off_outlined),
-      ('实况', Icons.motion_photos_off_outlined),
-      ('倒计时', Icons.timer_outlined),
-      ('网格', Icons.grid_on_outlined),
+      ('Flip', Icons.cameraswitch_outlined),
+      ('Flash', Icons.flash_off_outlined),
+      ('Live', Icons.motion_photos_off_outlined),
+      ('Timer', Icons.timer_outlined),
+      ('Grid', Icons.grid_on_outlined),
     ];
 
     return Positioned(
@@ -269,9 +352,11 @@ class _ZoomSelector extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: selected ? const Color(0xFF4A4A4A) : Colors.transparent,
+                  color:
+                      selected ? const Color(0xFF4A4A4A) : Colors.transparent,
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
@@ -348,7 +433,7 @@ class _BottomBar extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           _BottomShortcut(
-            label: 'Pose库',
+            label: 'Pose Library',
             icon: Icons.photo_library_outlined,
             onTap: onPoseLibraryTap,
           ),
@@ -362,7 +447,7 @@ class _BottomBar extends StatelessWidget {
             ),
           ),
           _BottomShortcut(
-            label: '相册',
+            label: 'Album',
             icon: Icons.image_outlined,
             onTap: onAlbumTap,
           ),
