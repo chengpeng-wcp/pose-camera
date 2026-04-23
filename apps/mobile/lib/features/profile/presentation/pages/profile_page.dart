@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/router.dart';
+
 class ProfilePage extends StatelessWidget {
   const ProfilePage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    const items = [
-      ('语言', '简体中文'),
-      ('使用条款', null),
-      ('隐私政策', null),
-      ('分享给好友', null),
-      ('常见问题', null),
+    final items = [
+      ('语言', '简体中文', AppRouter.languageSettings),
+      ('使用条款', null, AppRouter.termsOfUse),
+      ('隐私政策', null, AppRouter.privacyPolicy),
+      ('分享给好友', null, null),
+      ('常见问题', null, AppRouter.faq),
     ];
 
     return Scaffold(
@@ -24,66 +26,81 @@ class ProfilePage extends StatelessWidget {
               color: const Color(0xFF232323),
               borderRadius: BorderRadius.circular(20),
             ),
-            child: const Row(
-              children: [
-                CircleAvatar(
-                  radius: 24,
-                  backgroundColor: Color(0xFF3A3A3A),
-                  child: Icon(Icons.pets_outlined, color: Colors.white70),
-                ),
-                SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '立即登录',
-                        style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                        ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () {
+                Navigator.of(context).pushNamed(AppRouter.login);
+              },
+              child: const Padding(
+                padding: EdgeInsets.all(0),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 24,
+                      backgroundColor: Color(0xFF3A3A3A),
+                      child: Icon(Icons.pets_outlined, color: Colors.white70),
+                    ),
+                    SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '立即登录',
+                            style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          SizedBox(height: 4),
+                          Text(
+                            '微信一键登录，使用更多功能',
+                            style: TextStyle(color: Colors.white70),
+                          ),
+                        ],
                       ),
-                      SizedBox(height: 4),
-                      Text(
-                        '微信一键登录，使用更多功能',
-                        style: TextStyle(color: Colors.white70),
-                      ),
-                    ],
-                  ),
+                    ),
+                    Icon(Icons.chevron_right),
+                  ],
                 ),
-                Icon(Icons.chevron_right),
-              ],
+              ),
             ),
           ),
           const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: const Color(0xFFD7FF2F),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: const Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '会员解锁专属权益',
-                        style: TextStyle(
-                          color: Colors.black,
-                          fontSize: 24,
-                          fontWeight: FontWeight.w800,
+          InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: () {
+              Navigator.of(context).pushNamed(AppRouter.membership);
+            },
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0xFFD7FF2F),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: const Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '会员解锁专属权益',
+                          style: TextStyle(
+                            color: Colors.black,
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
-                      ),
-                      SizedBox(height: 12),
-                      _UpgradeButton(),
-                    ],
+                        SizedBox(height: 12),
+                        _UpgradeButton(),
+                      ],
+                    ),
                   ),
-                ),
-                SizedBox(width: 12),
-                Icon(Icons.card_membership, color: Colors.black, size: 52),
-              ],
+                  SizedBox(width: 12),
+                  Icon(Icons.card_membership, color: Colors.black, size: 52),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 16),
@@ -94,7 +111,8 @@ class ProfilePage extends StatelessWidget {
             ),
             child: Column(
               children: [
-                for (final item in items) _ProfileItem(title: item.$1, value: item.$2),
+                for (final item in items)
+                  _ProfileItem(title: item.$1, value: item.$2, routeName: item.$3),
               ],
             ),
           ),
@@ -137,14 +155,21 @@ class _ProfileItem extends StatelessWidget {
   const _ProfileItem({
     required this.title,
     required this.value,
+    required this.routeName,
   });
 
   final String title;
   final String? value;
+  final String? routeName;
 
   @override
   Widget build(BuildContext context) {
     return ListTile(
+      onTap: routeName == null
+          ? null
+          : () {
+              Navigator.of(context).pushNamed(routeName!);
+            },
       title: Text(title),
       subtitle: title == '语言' ? const Text('设置') : null,
       trailing: Row(

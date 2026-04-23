@@ -8,11 +8,19 @@
 
 当前已确认的截图资源位于 `docs/ui-screenshots/`：
 
-- `camera-page.png`
-- `camera-actions.png`
-- `pose-library.png`
-- `album-page.png`
-- `profile-page.png`
+- `camera-home.png`
+- `canvas-2.png`
+- `album-1.png`
+- `album-2.png`
+- `album-3.png`
+- `menu.png`
+- `login.png`
+- `login-1.png`
+- `subscribe-membership.png`
+- `language-settings.png`
+- `faq.png`
+- `terms-of-use.png`
+- `privacy-policy.png`
 
 ## 3. 页面范围
 
@@ -59,6 +67,12 @@
 
 - 提供姿势模板浏览、分类筛选和模板选择入口
 
+说明：
+
+- 当前产品需求中仍保留 Pose 库能力
+- 最新截图资产中暂未提供 Pose 库新版页面，因此当前按旧版结构继续保留页面占位
+- 后续如补齐新版设计稿，应优先更新该页面拆解
+
 当前页面元素：
 
 - 顶部返回
@@ -96,8 +110,9 @@
 - 选中图片高亮
 - 删除
 - 保存到手机相册
+- 单图预览
 
-### 3.4 Profile Page
+### 3.4 Menu / Profile Page
 
 页面目标：
 
@@ -116,6 +131,70 @@
 - 登录入口点击
 - 会员入口点击
 - 设置项跳转
+
+### 3.5 Login Modal
+
+页面目标：
+
+- 提供第三方登录弹层
+- 承载用户协议勾选与登录方式选择
+
+当前页面元素：
+
+- 遮罩层
+- 弹窗标题
+- 品牌图标
+- 微信登录按钮
+- 谷歌登录按钮
+- Apple 登录按钮
+- 用户协议勾选区
+
+### 3.6 Membership Page
+
+页面目标：
+
+- 展示会员权益与付费入口
+
+当前页面元素：
+
+- 顶部关闭按钮
+- 会员主视觉
+- 权益列表
+- 价格区
+- 开通按钮
+- 隐私与协议入口
+- 恢复购买入口
+
+### 3.7 Language Settings Page
+
+页面目标：
+
+- 提供语言切换能力
+
+当前页面元素：
+
+- 顶部返回
+- 页面标题
+- 语言选项列表
+- 当前选中态
+
+### 3.8 FAQ Page
+
+页面目标：
+
+- 呈现常见问题与会员说明
+
+### 3.9 Terms Of Use Page
+
+页面目标：
+
+- 展示应用使用条款
+
+### 3.10 Privacy Policy Page
+
+页面目标：
+
+- 展示应用隐私协议
 
 ## 4. 组件拆解
 
@@ -153,6 +232,21 @@
 - `SettingsList`
 - `SettingsListItem`
 
+### 4.5 登录与会员组件
+
+- `LoginSheet`
+- `LoginProviderButton`
+- `AgreementConsentRow`
+- `MembershipHero`
+- `MembershipBenefitList`
+- `MembershipPurchaseBar`
+
+### 4.6 设置与协议组件
+
+- `LanguageOptionTile`
+- `FaqGroupCard`
+- `RichTextDocumentPage`
+
 ## 5. 开发优先级
 
 ### P0
@@ -167,7 +261,12 @@
 - Camera Page 基础交互态
 - Pose Library 分类切换交互
 - Album Page 选择态
-- Profile Page 列表结构
+- Menu / Profile Page 列表结构
+- Login Modal 页面
+- Membership 页面
+- Language Settings 页面
+- FAQ 页面
+- Terms / Privacy 页面
 
 ### P2
 
@@ -182,11 +281,13 @@
 2. 完成 Camera Page 静态页面
 3. 完成 Pose Library Page 静态页面
 4. 完成 Album Page 静态页面
-5. 完成 Profile Page 静态页面
-6. 为 Camera Page 接入基础交互状态
-7. 为 Pose Library 接入本地假数据
-8. 接入真实相机能力
-9. 接入姿势叠层与识别能力
+5. 完成 Menu / Profile Page 静态页面
+6. 完成 Login Modal 与 Membership 页面
+7. 完成 Language / FAQ / Terms / Privacy 页面
+8. 为 Camera Page 接入基础交互状态
+9. 为 Pose Library 接入本地假数据
+10. 接入真实相机能力
+11. 接入姿势叠层与识别能力
 
 ## 7. 文档同步规则
 
@@ -201,4 +302,4 @@
 
 基于现有截图，Pose鸭 已具备开展移动端 MVP 页面开发的输入条件。
 
-首批页面应围绕 `Camera / Pose Library / Album / Profile` 四个页面启动，其中 `Camera Page` 为最高优先级。
+首批页面应围绕 `Camera / Album / Menu(Profile) / Login / Membership / Settings Documents` 这一条核心路径启动，其中 `Camera Page` 仍为最高优先级。
