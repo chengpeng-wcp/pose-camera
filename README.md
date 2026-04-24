@@ -29,20 +29,186 @@ apps/
 
 ## 当前阶段
 
-当前仓库已进入 MVP 联调阶段，前后端基础骨架、数据库初始数据和第一条移动端姿势库联调链路已经打通。
+M3 + M4 核心链路完成，MVP 主流程代码完备，待真机验证。
 
 ### 已完成
 
-- `apps/api` 已完成 NestJS + PostgreSQL + Prisma 基础搭建
-- PostgreSQL 容器、Prisma migration、应用启动和健康检查已验证通过
-- 已补充默认 seed 数据，可用于本地联调
-- `categories / poses / users / favorites` 已接入真实 Prisma 查询
-- `apps/mobile` 已完成姿势库页面对真实 API 的接入
-- 移动端已支持从 Pose Library 选择姿势并回传到 Camera 页面展示
+- `apps/api`：NestJS + PostgreSQL + Prisma 全部核心接口均为真实数据库查询（categories / poses / users / favorites / reference-templates）；keypoints 数据结构已在 seed 中定义
+- `apps/mobile`：Camera 页面集成 ML Kit Pose Detection（stream 模式），实时检测人体关键点，计算与选中姿势的相似度（0–100%），骨架叠层可视化；分数 ≥ 85% 持续约 1 秒后自动拍摄；Album 展示真实拍摄结果；完整流程：选姿势 → 骨架对齐 → 自动抓拍 → 相册查看
 
 ### 当前建议
 
-1. 继续打通 Camera 主链路，把“选姿势 -> 对齐拍摄 -> 保存到相册”串起来
-2. 补充 `referenceTemplates` 与 `uploads` 的真实接口
-3. 开始接入 `users/me`、`favorites` 到移动端个人页和收藏链路
-4. 为后续 ML Kit 姿态识别预留 overlay、关键点和匹配结果的数据结构
+1. 真机验证 ML Kit 骨架检测与坐标对齐（优先 Android）
+2. 根据实测调优相似度阈值与计算算法（当前为简单归一化距离）
+3. AlbumStore 持久化（解决重启后照片列表丢失）
+4. 完善 Profile / 收藏前端集成（`users/me`、`favorites` 接口已就绪）
+
+## 本地开发启动流程
+
+推荐按“数据库 -> API -> 移动端”的顺序启动。
+
+### 1. 启动 PostgreSQL
+
+在项目根目录执行：
+
+```bash
+docker compose up -d
+```
+
+默认会启动本地 PostgreSQL：
+
+- Host: `localhost`
+- Port: `55432`
+- Database: `pose_camera`
+- Username: `postgres`
+- Password: `postgres`
+
+### 2. 启动 API
+
+进入 `apps/api`：
+
+```bash
+cd apps/api
+pnpm install
+pnpm prisma:generate
+pnpm prisma:migrate
+pnpm prisma:seed
+pnpm start:dev
+```
+
+如果只是日常开发，初始化完成后通常只需要执行：
+
+```bash
+cd apps/api
+pnpm start:dev
+```
+
+接口健康检查：
+
+```text
+http://localhost:3000/api/health
+```
+
+如需查看数据库内容：
+
+```bash
+cd apps/api
+pnpm prisma:studio
+```
+
+### 3. 启动 Flutter 移动端
+
+进入 `apps/mobile`：
+
+```bash
+cd apps/mobile
+flutter pub get
+flutter run
+```
+
+### 4. Android 模拟器调试
+
+推荐优先使用 Android 模拟器进行开发验证：
+
+1. 先在 Android Studio 的 Device Manager 中启动模拟器
+2. 在 `apps/mobile` 执行 `flutter devices`，确认 Flutter 已识别到模拟器
+3. 再执行 `flutter run`
+
+当前项目已对 Android 模拟器配置 API 地址，无需额外修改，默认访问：
+
+```text
+http://10.0.2.2:3000
+```
+
+### 5. Android 真机 USB 调试
+
+当使用 USB 连接 Android 真机时，`10.0.2.2` 不再可用，它只适用于 Android 模拟器。
+
+建议按以下步骤操作：
+
+1. 先启动后端服务，并确认健康检查可访问：
+
+```text
+http://localhost:3000/api/health
+```
+
+2. 查看真机设备 ID：
+
+```bash
+adb devices
+```
+
+3. 对指定真机建立 USB 反向代理（将手机的 `3000` 端口映射到电脑的 `3000` 端口）：
+
+```bash
+adb -s <deviceId> reverse tcp:3000 tcp:3000
+```
+
+例如：
+
+```bash
+adb -s 8e35b4ba reverse tcp:3000 tcp:3000
+```
+
+4. 可通过以下命令确认映射成功：
+
+```bash
+adb -s <deviceId> reverse --list
+```
+
+5. 真机调试时，将 `apps/mobile/lib/core/network/api_client.dart` 中 Android 的 API 地址改为：
+
+```text
+http://127.0.0.1:3000
+```
+
+即：
+
+```dart
+case TargetPlatform.android:
+  return 'http://127.0.0.1:3000';
+```
+
+6. 重新执行：
+
+```bash
+cd apps/mobile
+flutter run -d <deviceId>
+```
+
+注意：
+
+- `10.0.2.2:3000` 仅适用于 Android 模拟器
+- `127.0.0.1:3000` + `adb reverse` 适用于 USB 真机调试
+- 如果需要切回模拟器调试，请把 Android API 地址恢复为 `http://10.0.2.2:3000`
+
+### 6. 常用开发命令
+
+API：
+
+```bash
+cd apps/api
+pnpm start:dev
+```
+
+移动端：
+
+```bash
+cd apps/mobile
+flutter run
+```
+
+Prisma Studio：
+
+```bash
+cd apps/api
+pnpm prisma:studio
+```
+
+### 7. 首次开发建议检查项
+
+1. `docker compose up -d` 后数据库正常启动
+2. `http://localhost:3000/api/health` 可以访问
+3. `pnpm prisma:seed` 已成功执行，Prisma Studio 中可以看到演示数据
+4. `flutter devices` 能识别 Android 模拟器
+5. App 启动后姿势库页面能正常拉取数据

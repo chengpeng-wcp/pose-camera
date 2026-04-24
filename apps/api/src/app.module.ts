@@ -8,6 +8,7 @@ import { FavoritesModule } from './modules/favorites/favorites.module';
 import { PosesModule } from './modules/poses/poses.module';
 import { UploadsModule } from './modules/uploads/uploads.module';
 import { UsersModule } from './modules/users/users.module';
+import { ReferenceTemplatesModule } from './modules/reference-templates/reference-templates.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { UsersModule } from './modules/users/users.module';
     PosesModule,
     FavoritesModule,
     UploadsModule,
+    ReferenceTemplatesModule,
   ],
   controllers: [HealthController],
 })
