@@ -120,7 +120,69 @@ flutter run
 http://10.0.2.2:3000
 ```
 
-### 5. 常用开发命令
+### 5. Android 真机 USB 调试
+
+当使用 USB 连接 Android 真机时，`10.0.2.2` 不再可用，它只适用于 Android 模拟器。
+
+建议按以下步骤操作：
+
+1. 先启动后端服务，并确认健康检查可访问：
+
+```text
+http://localhost:3000/api/health
+```
+
+2. 查看真机设备 ID：
+
+```bash
+adb devices
+```
+
+3. 对指定真机建立 USB 反向代理（将手机的 `3000` 端口映射到电脑的 `3000` 端口）：
+
+```bash
+adb -s <deviceId> reverse tcp:3000 tcp:3000
+```
+
+例如：
+
+```bash
+adb -s 8e35b4ba reverse tcp:3000 tcp:3000
+```
+
+4. 可通过以下命令确认映射成功：
+
+```bash
+adb -s <deviceId> reverse --list
+```
+
+5. 真机调试时，将 `apps/mobile/lib/core/network/api_client.dart` 中 Android 的 API 地址改为：
+
+```text
+http://127.0.0.1:3000
+```
+
+即：
+
+```dart
+case TargetPlatform.android:
+  return 'http://127.0.0.1:3000';
+```
+
+6. 重新执行：
+
+```bash
+cd apps/mobile
+flutter run -d <deviceId>
+```
+
+注意：
+
+- `10.0.2.2:3000` 仅适用于 Android 模拟器
+- `127.0.0.1:3000` + `adb reverse` 适用于 USB 真机调试
+- 如果需要切回模拟器调试，请把 Android API 地址恢复为 `http://10.0.2.2:3000`
+
+### 6. 常用开发命令
 
 API：
 
@@ -143,7 +205,7 @@ cd apps/api
 pnpm prisma:studio
 ```
 
-### 6. 首次开发建议检查项
+### 7. 首次开发建议检查项
 
 1. `docker compose up -d` 后数据库正常启动
 2. `http://localhost:3000/api/health` 可以访问
