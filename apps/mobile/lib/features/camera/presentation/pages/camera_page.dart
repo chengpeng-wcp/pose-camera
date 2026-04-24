@@ -11,6 +11,9 @@ import '../../../album/data/album_models.dart';
 import '../../../album/data/album_store.dart';
 import '../../../pose_library/data/pose_library_models.dart';
 import '../../../pose_library/presentation/pose_selection_store.dart';
+import '../../data/pose_detector_service.dart';
+import '../../data/pose_similarity.dart';
+import '../widgets/skeleton_overlay.dart';
 
 class CameraPage extends StatefulWidget {
   const CameraPage({super.key});
@@ -29,15 +32,26 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   int _cameraIndex = 0;
   List<CameraDescription> _cameras = [];
 
+  late final PoseDetectorService _poseDetector;
+  List<DetectedKeypoint> _detectedKeypoints = const [];
+  double _matchScore = 0.0;
+  int _matchFrames = 0;
+  int _frameCount = 0;
+  bool _streamActive = false;
+
+  static const _autoCaptureTotalFrames = 15;
+
   @override
   void initState() {
     super.initState();
+    _poseDetector = PoseDetectorService();
     WidgetsBinding.instance.addObserver(this);
     _initCamera();
   }
 
   @override
   void dispose() {
+    _poseDetector.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _controller?.dispose();
     super.dispose();
@@ -47,6 +61,7 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.inactive) {
       _controller?.dispose();
+      _streamActive = false;
     } else if (state == AppLifecycleState.resumed && _cameras.isNotEmpty) {
       _startCamera(_cameraIndex);
     }
@@ -79,18 +94,63 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
       _controller = controller;
       _isInitialized = true;
     });
+    await controller.startImageStream(_onCameraImage);
+    _streamActive = true;
   }
 
   Future<void> _flipCamera() async {
     if (_cameras.length < 2) return;
+    _streamActive = false;
     await _controller?.dispose();
     if (mounted) setState(() => _isInitialized = false);
     _cameraIndex = (_cameraIndex + 1) % _cameras.length;
     await _startCamera(_cameraIndex);
   }
 
+  void _onCameraImage(CameraImage image) {
+    _frameCount++;
+    if (_frameCount % 3 != 0) return;
+
+    _poseDetector.detect(image, _cameras[_cameraIndex]).then((keypoints) {
+      if (!mounted || keypoints == null) return;
+
+      final pose = PoseSelectionStore.selectedPose.value;
+      double score = 0.0;
+      if (pose != null && pose.keypoints != null && keypoints.isNotEmpty) {
+        score = PoseSimilarity.compute(pose.keypoints!, keypoints);
+      }
+
+      bool shouldAutoCapture = false;
+      int newMatchFrames = 0;
+
+      if (pose != null && score >= 0.85) {
+        newMatchFrames = _matchFrames + 1;
+        if (newMatchFrames >= _autoCaptureTotalFrames && !_isTakingPhoto) {
+          shouldAutoCapture = true;
+          newMatchFrames = 0;
+        }
+      }
+
+      setState(() {
+        _detectedKeypoints = keypoints;
+        _matchScore = score;
+        _matchFrames = newMatchFrames;
+      });
+
+      if (shouldAutoCapture) {
+        _takePicture();
+      }
+    });
+  }
+
   Future<void> _takePicture() async {
     if (_isTakingPhoto || !_isInitialized || _controller == null) return;
+
+    if (_streamActive) {
+      await _controller!.stopImageStream();
+      _streamActive = false;
+    }
+
     setState(() => _isTakingPhoto = true);
     try {
       final xFile = await _controller!.takePicture();
@@ -124,6 +184,10 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
         );
       }
     } finally {
+      if (mounted && _isInitialized && _controller != null) {
+        await _controller!.startImageStream(_onCameraImage);
+        _streamActive = true;
+      }
       if (mounted) setState(() => _isTakingPhoto = false);
     }
   }
@@ -149,6 +213,14 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
                       ),
                       _PoseOverlay(pose: pose, opacity: overlayOpacity),
                       const _GridOverlay(),
+                      Positioned.fill(
+                        child: SkeletonOverlay(
+                          detected: _detectedKeypoints,
+                          matchScore: _matchScore,
+                          matchFrames: _matchFrames,
+                          autoCaptureTotalFrames: _autoCaptureTotalFrames,
+                        ),
+                      ),
                       _SelectedPoseChip(pose: pose),
                       _ActionRail(onFlip: _flipCamera),
                       _OpacitySlider(

@@ -34,6 +34,7 @@ class PoseItem {
     required this.peopleCount,
     required this.isFeatured,
     required this.categories,
+    this.keypoints,
   });
 
   final String id;
@@ -47,8 +48,16 @@ class PoseItem {
   final int peopleCount;
   final bool isFeatured;
   final List<PoseCategory> categories;
+  // Normalized [0,1] keypoints list from API. Null for multi-person poses.
+  final List<Map<String, dynamic>>? keypoints;
 
   factory PoseItem.fromJson(Map<String, dynamic> json) {
+    final rawKeypoints = json['keypoints'];
+    List<Map<String, dynamic>>? keypoints;
+    if (rawKeypoints is List) {
+      keypoints = rawKeypoints.whereType<Map<String, dynamic>>().toList();
+    }
+
     return PoseItem(
       id: json['id'] as String,
       title: json['title'] as String,
@@ -63,6 +72,7 @@ class PoseItem {
       categories: ((json['categories'] as List<dynamic>?) ?? const [])
           .map((item) => PoseCategory.fromJson(item as Map<String, dynamic>))
           .toList(),
+      keypoints: keypoints,
     );
   }
 }
