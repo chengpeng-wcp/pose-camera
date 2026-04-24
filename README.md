@@ -29,20 +29,16 @@ apps/
 
 ## 当前阶段
 
-当前仓库已进入 MVP 联调阶段，前后端基础骨架、数据库初始数据和第一条移动端姿势库联调链路已经打通。
+M3 拍摄主链路基本完成，准备进入 M4（ML Kit 姿态识别接入）。
 
 ### 已完成
 
-- `apps/api` 已完成 NestJS + PostgreSQL + Prisma 基础搭建
-- PostgreSQL 容器、Prisma migration、应用启动和健康检查已验证通过
-- 已补充默认 seed 数据，可用于本地联调
-- `categories / poses / users / favorites` 已接入真实 Prisma 查询
-- `apps/mobile` 已完成姿势库页面对真实 API 的接入
-- 移动端已支持从 Pose Library 选择姿势并回传到 Camera 页面展示
+- `apps/api`：NestJS + PostgreSQL + Prisma 全部核心接口均为真实数据库查询（categories / poses / users / favorites / reference-templates）；keypoints 数据结构已在 seed 中定义
+- `apps/mobile`：Camera 页面已完整实现拍摄与本地保存；Album 页面展示真实拍摄结果；Pose Library 接入真实 API；选姿势 → 对齐 → 拍摄 → 查看相册主链路已闭环
 
 ### 当前建议
 
-1. 继续打通 Camera 主链路，把“选姿势 -> 对齐拍摄 -> 保存到相册”串起来
-2. 补充 `referenceTemplates` 与 `uploads` 的真实接口
-3. 开始接入 `users/me`、`favorites` 到移动端个人页和收藏链路
-4. 为后续 ML Kit 姿态识别预留 overlay、关键点和匹配结果的数据结构
+1. 接入 ML Kit Pose Detection，在 Camera overlay 层输出人体关键点
+2. 基于已有 keypoints JSON 格式实现姿势相似度计算与反馈 UI
+3. AlbumStore 持久化（解决重启后照片列表丢失）
+4. 完善 Profile / 收藏前端集成（`users/me`、`favorites` 接口已就绪）
