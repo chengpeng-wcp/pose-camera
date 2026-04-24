@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 class ApiClient {
+  static const _overrideBaseUrl = String.fromEnvironment('API_BASE_URL');
+
   ApiClient({HttpClient? httpClient})
       : _httpClient = httpClient ?? HttpClient();
 
@@ -40,13 +42,17 @@ class ApiClient {
   }
 
   static String get _baseUrl {
+    if (_overrideBaseUrl.isNotEmpty) {
+      return _overrideBaseUrl;
+    }
+
     if (kIsWeb) {
       return 'http://localhost:3000';
     }
 
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
-        return 'http://127.0.0.1:3000';
+        return 'http://10.0.2.2:3000';
       case TargetPlatform.iOS:
       case TargetPlatform.macOS:
       case TargetPlatform.windows:

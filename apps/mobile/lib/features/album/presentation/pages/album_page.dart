@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:gal/gal.dart';
 
 import '../../data/album_models.dart';
 import '../../data/album_store.dart';
@@ -37,6 +38,56 @@ class _AlbumPageState extends State<AlbumPage> {
       selectionMode = false;
       previewIndex = null;
     });
+  }
+
+  Future<void> _saveSelectedToGallery(List<CapturedPhoto> photos) async {
+    final selectedPhotos = photos
+        .where((photo) => selectedIds.contains(photo.id))
+        .toList();
+    if (selectedPhotos.isEmpty) return;
+
+    try {
+      var hasAccess = await Gal.hasAccess(toAlbum: true);
+      if (!hasAccess) {
+        await Gal.requestAccess(toAlbum: true);
+        hasAccess = await Gal.hasAccess(toAlbum: true);
+      }
+      if (!hasAccess) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('没有系统相册权限')),
+        );
+        return;
+      }
+
+      var savedCount = 0;
+      for (final photo in selectedPhotos) {
+        if (!await File(photo.filePath).exists()) continue;
+        await Gal.putImage(photo.filePath, album: 'PoseDuck');
+        savedCount++;
+      }
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            savedCount == selectedPhotos.length
+                ? '已保存到系统相册'
+                : '已保存 $savedCount/${selectedPhotos.length} 张到系统相册',
+          ),
+        ),
+      );
+    } on GalException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('保存失败：${e.type.message}')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('保存失败，请稍后重试')),
+      );
+    }
   }
 
   @override
@@ -191,11 +242,7 @@ class _AlbumPageState extends State<AlbumPage> {
                         ),
                         const SizedBox(width: 16),
                         FilledButton(
-                          onPressed: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('保存到手机相册功能开发中')),
-                            );
-                          },
+                          onPressed: () => _saveSelectedToGallery(photos),
                           style: FilledButton.styleFrom(
                             backgroundColor: const Color(0xFFD7FF2F),
                             foregroundColor: Colors.black,

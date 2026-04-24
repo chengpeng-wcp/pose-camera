@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -24,13 +25,21 @@ class CameraPage extends StatefulWidget {
 
 class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   double overlayOpacity = 0.72;
-  int selectedZoom = 2;
   CameraController? _controller;
   bool _isInitialized = false;
   bool _isTakingPhoto = false;
+  bool _isCountDownRunning = false;
   bool _permissionDenied = false;
+  bool _showGrid = true;
+  bool _poseAssistEnabled = true;
   int _cameraIndex = 0;
+  int _timerSeconds = 0;
+  int _countdownRemaining = 0;
   List<CameraDescription> _cameras = [];
+  double _minZoomLevel = 1.0;
+  double _maxZoomLevel = 1.0;
+  double _currentZoomLevel = 1.0;
+  FlashMode _flashMode = FlashMode.off;
 
   late final PoseDetectorService _poseDetector;
   List<DetectedKeypoint> _detectedKeypoints = const [];
@@ -40,12 +49,15 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   bool _streamActive = false;
 
   static const _autoCaptureTotalFrames = 15;
+  static const _detectionFrameInterval = 4;
+  static const _timerOptions = [0, 3, 10];
 
   @override
   void initState() {
     super.initState();
     _poseDetector = PoseDetectorService();
     WidgetsBinding.instance.addObserver(this);
+    PoseSelectionStore.selectedPose.addListener(_handlePoseChanged);
     _initCamera();
   }
 
@@ -53,6 +65,7 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   void dispose() {
     _poseDetector.dispose();
     WidgetsBinding.instance.removeObserver(this);
+    PoseSelectionStore.selectedPose.removeListener(_handlePoseChanged);
     _controller?.dispose();
     super.dispose();
   }
@@ -62,7 +75,11 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
     if (state == AppLifecycleState.inactive) {
       _controller?.dispose();
       _streamActive = false;
-    } else if (state == AppLifecycleState.resumed && _cameras.isNotEmpty) {
+      _controller = null;
+      _isInitialized = false;
+    } else if (state == AppLifecycleState.resumed &&
+        _cameras.isNotEmpty &&
+        !_permissionDenied) {
       _startCamera(_cameraIndex);
     }
   }
@@ -79,6 +96,7 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   }
 
   Future<void> _startCamera(int index) async {
+    _streamActive = false;
     final controller = CameraController(
       _cameras[index],
       ResolutionPreset.high,
@@ -86,16 +104,36 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
     );
     try {
       await controller.initialize();
+      final minZoomLevel = await controller.getMinZoomLevel();
+      final maxZoomLevel = await controller.getMaxZoomLevel();
+      final zoomLevel = _clampZoom(
+        _currentZoomLevel,
+        minZoomLevel,
+        maxZoomLevel,
+      );
+      await controller.setZoomLevel(zoomLevel);
+      try {
+        await controller.setFlashMode(_flashMode);
+      } catch (_) {
+        _flashMode = FlashMode.off;
+        await controller.setFlashMode(_flashMode);
+      }
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      setState(() {
+        _controller = controller;
+        _isInitialized = true;
+        _minZoomLevel = minZoomLevel;
+        _maxZoomLevel = maxZoomLevel;
+        _currentZoomLevel = zoomLevel;
+      });
+      await _refreshImageStream();
     } catch (_) {
+      await controller.dispose();
       return;
     }
-    if (!mounted) return;
-    setState(() {
-      _controller = controller;
-      _isInitialized = true;
-    });
-    await controller.startImageStream(_onCameraImage);
-    _streamActive = true;
   }
 
   Future<void> _flipCamera() async {
@@ -107,12 +145,173 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
     await _startCamera(_cameraIndex);
   }
 
+  void _handlePoseChanged() {
+    _resetPoseState();
+    unawaited(_refreshImageStream());
+  }
+
+  bool get _shouldRunPoseDetection {
+    final pose = PoseSelectionStore.selectedPose.value;
+    return _poseAssistEnabled &&
+        pose != null &&
+        pose.keypoints != null &&
+        pose.keypoints!.isNotEmpty &&
+        !_isTakingPhoto &&
+        !_isCountDownRunning &&
+        _isInitialized &&
+        _controller != null;
+  }
+
+  Future<void> _refreshImageStream() async {
+    final controller = _controller;
+    if (controller == null || !_isInitialized) return;
+
+    if (_shouldRunPoseDetection) {
+      if (_streamActive) return;
+      try {
+        await controller.startImageStream(_onCameraImage);
+        _streamActive = true;
+      } catch (_) {}
+      return;
+    }
+
+    if (_streamActive) {
+      try {
+        await controller.stopImageStream();
+      } catch (_) {}
+      _streamActive = false;
+    }
+    _resetPoseState();
+  }
+
+  void _resetPoseState() {
+    _frameCount = 0;
+    if (_detectedKeypoints.isEmpty && _matchScore == 0 && _matchFrames == 0) {
+      return;
+    }
+    if (!mounted) {
+      _detectedKeypoints = const [];
+      _matchScore = 0.0;
+      _matchFrames = 0;
+      return;
+    }
+    setState(() {
+      _detectedKeypoints = const [];
+      _matchScore = 0.0;
+      _matchFrames = 0;
+    });
+  }
+
+  Future<void> _cycleFlashMode() async {
+    final controller = _controller;
+    if (controller == null || !_isInitialized) return;
+
+    const flashModes = [
+      FlashMode.off,
+      FlashMode.auto,
+      FlashMode.always,
+      FlashMode.torch,
+    ];
+    final nextIndex = (flashModes.indexOf(_flashMode) + 1) % flashModes.length;
+    final nextMode = flashModes[nextIndex];
+    try {
+      await controller.setFlashMode(nextMode);
+      if (!mounted) return;
+      setState(() => _flashMode = nextMode);
+    } catch (_) {
+      _showMessage('当前设备不支持闪光灯切换');
+    }
+  }
+
+  void _cycleTimer() {
+    final nextIndex = (_timerOptions.indexOf(_timerSeconds) + 1) % _timerOptions.length;
+    setState(() => _timerSeconds = _timerOptions[nextIndex]);
+  }
+
+  void _toggleGrid() {
+    setState(() => _showGrid = !_showGrid);
+  }
+
+  Future<void> _togglePoseAssist() async {
+    setState(() => _poseAssistEnabled = !_poseAssistEnabled);
+    await _refreshImageStream();
+  }
+
+  Future<void> _setZoomLevel(double value) async {
+    final controller = _controller;
+    if (controller == null || !_isInitialized) return;
+    final zoom = _clampZoom(value, _minZoomLevel, _maxZoomLevel);
+    try {
+      await controller.setZoomLevel(zoom);
+      if (!mounted) return;
+      setState(() => _currentZoomLevel = zoom);
+    } catch (_) {
+      _showMessage('当前设备不支持该缩放倍率');
+    }
+  }
+
+  Future<void> _handleShoot() async {
+    if (_isTakingPhoto || _isCountDownRunning) return;
+
+    if (_timerSeconds <= 0) {
+      await _takePicture();
+      return;
+    }
+
+    setState(() {
+      _isCountDownRunning = true;
+      _countdownRemaining = _timerSeconds;
+    });
+
+    await _refreshImageStream();
+
+    while (mounted && _countdownRemaining > 0) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      if (!mounted) return;
+      setState(() => _countdownRemaining -= 1);
+    }
+
+    if (!mounted) return;
+    setState(() => _isCountDownRunning = false);
+    await _takePicture();
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  List<double> _buildZoomPresets() {
+    final values = <double>[
+      _minZoomLevel,
+      1.0,
+      2.0,
+      3.0,
+      5.0,
+      _maxZoomLevel,
+    ]
+        .where((value) => value >= _minZoomLevel && value <= _maxZoomLevel)
+        .toList()
+      ..sort();
+
+    final presets = <double>[];
+    for (final value in values) {
+      if (presets.any((item) => (item - value).abs() < 0.05)) continue;
+      presets.add(value);
+    }
+    return presets.isEmpty ? [1.0] : presets;
+  }
+
+  static double _clampZoom(double value, double min, double max) {
+    return value.clamp(min, max).toDouble();
+  }
+
   void _onCameraImage(CameraImage image) {
     _frameCount++;
-    if (_frameCount % 3 != 0) return;
+    if (_frameCount % _detectionFrameInterval != 0) return;
 
     _poseDetector.detect(image, _cameras[_cameraIndex]).then((keypoints) {
-      if (!mounted || keypoints == null) return;
+      if (!mounted || keypoints == null || !_shouldRunPoseDetection) return;
 
       final pose = PoseSelectionStore.selectedPose.value;
       double score = 0.0;
@@ -160,7 +359,7 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
       await File(xFile.path).copy(dest);
 
       final pose = PoseSelectionStore.selectedPose.value;
-      AlbumStore.add(
+      await AlbumStore.add(
         CapturedPhoto(
           id: id,
           filePath: dest,
@@ -184,11 +383,8 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
         );
       }
     } finally {
-      if (mounted && _isInitialized && _controller != null) {
-        await _controller!.startImageStream(_onCameraImage);
-        _streamActive = true;
-      }
       if (mounted) setState(() => _isTakingPhoto = false);
+      await _refreshImageStream();
     }
   }
 
@@ -212,7 +408,7 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
                         permissionDenied: _permissionDenied,
                       ),
                       _PoseOverlay(pose: pose, opacity: overlayOpacity),
-                      const _GridOverlay(),
+                      if (_showGrid) const _GridOverlay(),
                       Positioned.fill(
                         child: SkeletonOverlay(
                           detected: _detectedKeypoints,
@@ -221,17 +417,29 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
                           autoCaptureTotalFrames: _autoCaptureTotalFrames,
                         ),
                       ),
+                      if (_countdownRemaining > 0)
+                        _CountdownOverlay(seconds: _countdownRemaining),
                       _SelectedPoseChip(pose: pose),
-                      _ActionRail(onFlip: _flipCamera),
+                      _ActionRail(
+                        flashMode: _flashMode,
+                        timerSeconds: _timerSeconds,
+                        showGrid: _showGrid,
+                        poseAssistEnabled: _poseAssistEnabled,
+                        onFlip: _flipCamera,
+                        onFlash: _cycleFlashMode,
+                        onTimer: _cycleTimer,
+                        onGrid: _toggleGrid,
+                        onPoseAssist: _togglePoseAssist,
+                      ),
                       _OpacitySlider(
                         value: overlayOpacity,
                         onChanged: (value) =>
                             setState(() => overlayOpacity = value),
                       ),
                       _ZoomSelector(
-                        selectedIndex: selectedZoom,
-                        onSelected: (index) =>
-                            setState(() => selectedZoom = index),
+                        zoomLevels: _buildZoomPresets(),
+                        currentZoomLevel: _currentZoomLevel,
+                        onSelected: _setZoomLevel,
                       ),
                     ],
                   );
@@ -244,7 +452,7 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
                   Navigator.of(context).pushNamed(AppRouter.poseLibrary),
               onAlbumTap: () =>
                   Navigator.of(context).pushNamed(AppRouter.album),
-              onShoot: _takePicture,
+              onShoot: _handleShoot,
             ),
           ],
         ),
@@ -511,23 +719,106 @@ class _GridOverlay extends StatelessWidget {
   }
 }
 
-class _ActionRail extends StatelessWidget {
-  const _ActionRail({required this.onFlip});
+class _CountdownOverlay extends StatelessWidget {
+  const _CountdownOverlay({required this.seconds});
 
-  final VoidCallback onFlip;
+  final int seconds;
 
   @override
   Widget build(BuildContext context) {
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: Center(
+          child: Container(
+            width: 116,
+            height: 116,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.52),
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white24),
+            ),
+            child: Text(
+              '$seconds',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 48,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionRail extends StatelessWidget {
+  const _ActionRail({
+    required this.flashMode,
+    required this.timerSeconds,
+    required this.showGrid,
+    required this.poseAssistEnabled,
+    required this.onFlip,
+    required this.onFlash,
+    required this.onTimer,
+    required this.onGrid,
+    required this.onPoseAssist,
+  });
+
+  final FlashMode flashMode;
+  final int timerSeconds;
+  final bool showGrid;
+  final bool poseAssistEnabled;
+  final VoidCallback onFlip;
+  final VoidCallback onFlash;
+  final VoidCallback onTimer;
+  final VoidCallback onGrid;
+  final VoidCallback onPoseAssist;
+
+  @override
+  Widget build(BuildContext context) {
+    final flashLabel = switch (flashMode) {
+      FlashMode.auto => 'Flash Auto',
+      FlashMode.always => 'Flash On',
+      FlashMode.torch => 'Torch',
+      _ => 'Flash Off',
+    };
+
     return Positioned(
       top: 20,
       right: 18,
       child: Column(
         children: [
           _RailItem(icon: Icons.cameraswitch_outlined, label: 'Flip', onTap: onFlip),
-          _RailItem(icon: Icons.flash_off_outlined, label: 'Flash'),
-          _RailItem(icon: Icons.motion_photos_off_outlined, label: 'Live'),
-          _RailItem(icon: Icons.timer_outlined, label: 'Timer'),
-          _RailItem(icon: Icons.grid_on_outlined, label: 'Grid'),
+          _RailItem(
+            icon: flashMode == FlashMode.off
+                ? Icons.flash_off_outlined
+                : flashMode == FlashMode.auto
+                    ? Icons.flash_auto_outlined
+                    : flashMode == FlashMode.torch
+                        ? Icons.flashlight_on_outlined
+                        : Icons.flash_on_outlined,
+            label: flashLabel,
+            onTap: onFlash,
+          ),
+          _RailItem(
+            icon: poseAssistEnabled
+                ? Icons.self_improvement_outlined
+                : Icons.self_improvement,
+            label: poseAssistEnabled ? 'Pose On' : 'Pose Off',
+            onTap: onPoseAssist,
+          ),
+          _RailItem(
+            icon: Icons.timer_outlined,
+            label: timerSeconds == 0 ? 'Timer Off' : 'Timer ${timerSeconds}s',
+            onTap: onTimer,
+          ),
+          _RailItem(
+            icon: showGrid ? Icons.grid_on_outlined : Icons.grid_off_outlined,
+            label: showGrid ? 'Grid On' : 'Grid Off',
+            onTap: onGrid,
+          ),
         ],
       ),
     );
@@ -572,27 +863,28 @@ class _RailItem extends StatelessWidget {
 
 class _ZoomSelector extends StatelessWidget {
   const _ZoomSelector({
-    required this.selectedIndex,
+    required this.zoomLevels,
+    required this.currentZoomLevel,
     required this.onSelected,
   });
 
-  final int selectedIndex;
-  final ValueChanged<int> onSelected;
+  final List<double> zoomLevels;
+  final double currentZoomLevel;
+  final ValueChanged<double> onSelected;
 
   @override
   Widget build(BuildContext context) {
-    const values = ['0.5', '1', '1.5x', '2', '5'];
-
     return Positioned(
       bottom: 16,
       left: 0,
       right: 0,
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
-        children: List.generate(values.length, (index) {
-          final selected = index == selectedIndex;
+        children: List.generate(zoomLevels.length, (index) {
+          final value = zoomLevels[index];
+          final selected = (currentZoomLevel - value).abs() < 0.05;
           return GestureDetector(
-            onTap: () => onSelected(index),
+            onTap: () => onSelected(value),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Container(
@@ -605,7 +897,7 @@ class _ZoomSelector extends StatelessWidget {
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
-                  values[index],
+                  value % 1 == 0 ? '${value.toInt()}x' : '${value.toStringAsFixed(1)}x',
                   style: TextStyle(
                     color: selected
                         ? const Color(0xFFD7FF2F)
