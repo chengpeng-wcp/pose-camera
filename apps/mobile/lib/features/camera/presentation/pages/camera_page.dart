@@ -1,8 +1,14 @@
+import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../../../../app/router.dart';
+import '../../../album/data/album_models.dart';
+import '../../../album/data/album_store.dart';
 import '../../../pose_library/data/pose_library_models.dart';
 import '../../../pose_library/presentation/pose_selection_store.dart';
 
@@ -13,9 +19,114 @@ class CameraPage extends StatefulWidget {
   State<CameraPage> createState() => _CameraPageState();
 }
 
-class _CameraPageState extends State<CameraPage> {
+class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   double overlayOpacity = 0.72;
   int selectedZoom = 2;
+  CameraController? _controller;
+  bool _isInitialized = false;
+  bool _isTakingPhoto = false;
+  bool _permissionDenied = false;
+  int _cameraIndex = 0;
+  List<CameraDescription> _cameras = [];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _initCamera();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive) {
+      _controller?.dispose();
+    } else if (state == AppLifecycleState.resumed && _cameras.isNotEmpty) {
+      _startCamera(_cameraIndex);
+    }
+  }
+
+  Future<void> _initCamera() async {
+    final status = await Permission.camera.request();
+    if (!status.isGranted) {
+      if (mounted) setState(() => _permissionDenied = true);
+      return;
+    }
+    _cameras = await availableCameras();
+    if (_cameras.isEmpty) return;
+    await _startCamera(_cameraIndex);
+  }
+
+  Future<void> _startCamera(int index) async {
+    final controller = CameraController(
+      _cameras[index],
+      ResolutionPreset.high,
+      enableAudio: false,
+    );
+    try {
+      await controller.initialize();
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _controller = controller;
+      _isInitialized = true;
+    });
+  }
+
+  Future<void> _flipCamera() async {
+    if (_cameras.length < 2) return;
+    await _controller?.dispose();
+    if (mounted) setState(() => _isInitialized = false);
+    _cameraIndex = (_cameraIndex + 1) % _cameras.length;
+    await _startCamera(_cameraIndex);
+  }
+
+  Future<void> _takePicture() async {
+    if (_isTakingPhoto || !_isInitialized || _controller == null) return;
+    setState(() => _isTakingPhoto = true);
+    try {
+      final xFile = await _controller!.takePicture();
+      final dir = await getApplicationDocumentsDirectory();
+      final id = DateTime.now().millisecondsSinceEpoch.toString();
+      final dest = '${dir.path}/pose_duck_$id.jpg';
+      await File(xFile.path).copy(dest);
+
+      final pose = PoseSelectionStore.selectedPose.value;
+      AlbumStore.add(
+        CapturedPhoto(
+          id: id,
+          filePath: dest,
+          poseTitle: pose?.title,
+          capturedAt: DateTime.now(),
+        ),
+      );
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('照片已保存到相册'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('拍照失败: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isTakingPhoto = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -31,26 +142,24 @@ class _CameraPageState extends State<CameraPage> {
                 builder: (context, pose, child) {
                   return Stack(
                     children: [
-                      _PreviewArea(pose: pose),
+                      _CameraPreviewWidget(
+                        controller: _controller,
+                        isInitialized: _isInitialized,
+                        permissionDenied: _permissionDenied,
+                      ),
+                      _PoseOverlay(pose: pose, opacity: overlayOpacity),
                       const _GridOverlay(),
-                      _PoseOverlay(opacity: overlayOpacity),
                       _SelectedPoseChip(pose: pose),
-                      const _ActionRail(),
+                      _ActionRail(onFlip: _flipCamera),
                       _OpacitySlider(
                         value: overlayOpacity,
-                        onChanged: (value) {
-                          setState(() {
-                            overlayOpacity = value;
-                          });
-                        },
+                        onChanged: (value) =>
+                            setState(() => overlayOpacity = value),
                       ),
                       _ZoomSelector(
                         selectedIndex: selectedZoom,
-                        onSelected: (index) {
-                          setState(() {
-                            selectedZoom = index;
-                          });
-                        },
+                        onSelected: (index) =>
+                            setState(() => selectedZoom = index),
                       ),
                     ],
                   );
@@ -58,14 +167,76 @@ class _CameraPageState extends State<CameraPage> {
               ),
             ),
             _BottomBar(
-              onPoseLibraryTap: () {
-                Navigator.of(context).pushNamed(AppRouter.poseLibrary);
-              },
-              onAlbumTap: () {
-                Navigator.of(context).pushNamed(AppRouter.album);
-              },
+              isTakingPhoto: _isTakingPhoto,
+              onPoseLibraryTap: () =>
+                  Navigator.of(context).pushNamed(AppRouter.poseLibrary),
+              onAlbumTap: () =>
+                  Navigator.of(context).pushNamed(AppRouter.album),
+              onShoot: _takePicture,
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CameraPreviewWidget extends StatelessWidget {
+  const _CameraPreviewWidget({
+    required this.controller,
+    required this.isInitialized,
+    required this.permissionDenied,
+  });
+
+  final CameraController? controller;
+  final bool isInitialized;
+  final bool permissionDenied;
+
+  @override
+  Widget build(BuildContext context) {
+    if (permissionDenied) {
+      return Positioned.fill(
+        child: Container(
+          color: Colors.black,
+          child: const Center(
+            child: Padding(
+              padding: EdgeInsets.all(32),
+              child: Text(
+                '需要相机权限\n请在系统设置中开启',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white70, fontSize: 16),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (!isInitialized || controller == null) {
+      return Positioned.fill(
+        child: Container(
+          color: const Color(0xFF1A1A1A),
+          child: const Center(
+            child: CircularProgressIndicator(color: Color(0xFFD7FF2F)),
+          ),
+        ),
+      );
+    }
+
+    return Positioned.fill(
+      child: ClipRect(
+        child: OverflowBox(
+          maxWidth: double.infinity,
+          maxHeight: double.infinity,
+          alignment: Alignment.center,
+          child: FittedBox(
+            fit: BoxFit.cover,
+            child: SizedBox(
+              width: controller!.value.previewSize?.height ?? 1,
+              height: controller!.value.previewSize?.width ?? 1,
+              child: CameraPreview(controller!),
+            ),
+          ),
         ),
       ),
     );
@@ -83,9 +254,7 @@ class _CameraHeader extends StatelessWidget {
         children: [
           _CircleIconButton(
             icon: Icons.menu,
-            onTap: () {
-              Navigator.of(context).pushNamed(AppRouter.profile);
-            },
+            onTap: () => Navigator.of(context).pushNamed(AppRouter.profile),
           ),
           const Expanded(
             child: Center(
@@ -94,10 +263,7 @@ class _CameraHeader extends StatelessWidget {
                   color: Colors.black,
                   borderRadius: BorderRadius.all(Radius.circular(18)),
                   boxShadow: [
-                    BoxShadow(
-                      color: Colors.black54,
-                      blurRadius: 12,
-                    ),
+                    BoxShadow(color: Colors.black54, blurRadius: 12),
                   ],
                 ),
                 child: Padding(
@@ -121,26 +287,65 @@ class _CameraHeader extends StatelessWidget {
   }
 }
 
-class _PreviewArea extends StatelessWidget {
-  const _PreviewArea({required this.pose});
+class _PoseOverlay extends StatelessWidget {
+  const _PoseOverlay({required this.pose, required this.opacity});
 
   final PoseItem? pose;
+  final double opacity;
 
   @override
   Widget build(BuildContext context) {
     if (pose?.sampleImageUrl != null) {
       return Positioned.fill(
-        child: Image.network(
-          pose!.sampleImageUrl!,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) {
-            return Container(color: const Color(0xFFD0D0D0));
-          },
+        child: Opacity(
+          opacity: opacity,
+          child: Image.network(
+            pose!.sampleImageUrl!,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => _defaultGuide(opacity),
+          ),
         ),
       );
     }
+    return _defaultGuide(opacity);
+  }
 
-    return Container(color: const Color(0xFFD0D0D0));
+  Widget _defaultGuide(double opacity) {
+    return Center(
+      child: Opacity(
+        opacity: opacity,
+        child: Transform.rotate(
+          angle: -math.pi / 24,
+          child: Container(
+            width: 188,
+            height: 316,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(110),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.7),
+                width: 2.5,
+              ),
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.white.withValues(alpha: 0.14),
+                  const Color(0xFFD7FF2F).withValues(alpha: 0.22),
+                  Colors.white.withValues(alpha: 0.1),
+                ],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  blurRadius: 20,
+                  spreadRadius: 2,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -211,116 +416,83 @@ class _GridOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IgnorePointer(
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          return Column(
-            children: List.generate(3, (_) {
-              return Expanded(
-                child: Row(
-                  children: List.generate(3, (_) {
-                    return Expanded(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.14),
-                          ),
-                        ),
+      child: Column(
+        children: List.generate(3, (_) {
+          return Expanded(
+            child: Row(
+              children: List.generate(3, (_) {
+                return Expanded(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.14),
                       ),
-                    );
-                  }),
-                ),
-              );
-            }),
-          );
-        },
-      ),
-    );
-  }
-}
-
-class _PoseOverlay extends StatelessWidget {
-  const _PoseOverlay({required this.opacity});
-
-  final double opacity;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Opacity(
-        opacity: opacity,
-        child: Transform.rotate(
-          angle: -math.pi / 24,
-          child: Container(
-            width: 188,
-            height: 316,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(110),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.7),
-                width: 2.5,
-              ),
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Colors.white.withValues(alpha: 0.14),
-                  const Color(0xFFD7FF2F).withValues(alpha: 0.22),
-                  Colors.white.withValues(alpha: 0.1),
-                ],
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.white.withValues(alpha: 0.18),
-                  blurRadius: 20,
-                  spreadRadius: 2,
-                ),
-              ],
+                    ),
+                  ),
+                );
+              }),
             ),
-          ),
-        ),
+          );
+        }),
       ),
     );
   }
 }
 
 class _ActionRail extends StatelessWidget {
-  const _ActionRail();
+  const _ActionRail({required this.onFlip});
+
+  final VoidCallback onFlip;
 
   @override
   Widget build(BuildContext context) {
-    const items = [
-      ('Flip', Icons.cameraswitch_outlined),
-      ('Flash', Icons.flash_off_outlined),
-      ('Live', Icons.motion_photos_off_outlined),
-      ('Timer', Icons.timer_outlined),
-      ('Grid', Icons.grid_on_outlined),
-    ];
-
     return Positioned(
       top: 20,
       right: 18,
       child: Column(
-        children: items
-            .map(
-              (item) => Padding(
-                padding: const EdgeInsets.only(bottom: 18),
-                child: Column(
-                  children: [
-                    Icon(item.$2, color: Colors.white, size: 28),
-                    const SizedBox(height: 6),
-                    Text(
-                      item.$1,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: Colors.white70,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
+        children: [
+          _RailItem(icon: Icons.cameraswitch_outlined, label: 'Flip', onTap: onFlip),
+          _RailItem(icon: Icons.flash_off_outlined, label: 'Flash'),
+          _RailItem(icon: Icons.motion_photos_off_outlined, label: 'Live'),
+          _RailItem(icon: Icons.timer_outlined, label: 'Timer'),
+          _RailItem(icon: Icons.grid_on_outlined, label: 'Grid'),
+        ],
+      ),
+    );
+  }
+}
+
+class _RailItem extends StatelessWidget {
+  const _RailItem({
+    required this.icon,
+    required this.label,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 18),
+      child: GestureDetector(
+        onTap: onTap,
+        child: Column(
+          children: [
+            Icon(icon, color: Colors.white, size: 28),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 13,
+                color: Colors.white70,
+                fontWeight: FontWeight.w500,
               ),
-            )
-            .toList(),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -355,15 +527,19 @@ class _ZoomSelector extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color:
-                      selected ? const Color(0xFF4A4A4A) : Colors.transparent,
+                  color: selected
+                      ? const Color(0xFF4A4A4A)
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Text(
                   values[index],
                   style: TextStyle(
-                    color: selected ? const Color(0xFFD7FF2F) : Colors.white70,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected
+                        ? const Color(0xFFD7FF2F)
+                        : Colors.white70,
+                    fontWeight:
+                        selected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
               ),
@@ -399,8 +575,10 @@ class _OpacitySlider extends StatelessWidget {
               activeTrackColor: Colors.white,
               inactiveTrackColor: Colors.white24,
               thumbColor: const Color(0xFFD7FF2F),
-              overlayColor: const Color(0xFFD7FF2F).withValues(alpha: 0.16),
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+              overlayColor:
+                  const Color(0xFFD7FF2F).withValues(alpha: 0.16),
+              thumbShape:
+                  const RoundSliderThumbShape(enabledThumbRadius: 8),
             ),
             child: Slider(
               value: value,
@@ -419,10 +597,14 @@ class _BottomBar extends StatelessWidget {
   const _BottomBar({
     required this.onPoseLibraryTap,
     required this.onAlbumTap,
+    required this.onShoot,
+    required this.isTakingPhoto,
   });
 
   final VoidCallback onPoseLibraryTap;
   final VoidCallback onAlbumTap;
+  final VoidCallback onShoot;
+  final bool isTakingPhoto;
 
   @override
   Widget build(BuildContext context) {
@@ -437,13 +619,28 @@ class _BottomBar extends StatelessWidget {
             icon: Icons.photo_library_outlined,
             onTap: onPoseLibraryTap,
           ),
-          Container(
-            width: 92,
-            height: 92,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: const Color(0xFF4A4A4A), width: 8),
-              color: Colors.white,
+          GestureDetector(
+            onTap: isTakingPhoto ? null : onShoot,
+            child: Container(
+              width: 92,
+              height: 92,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: const Color(0xFF4A4A4A), width: 8),
+                color: isTakingPhoto ? Colors.grey.shade400 : Colors.white,
+              ),
+              child: isTakingPhoto
+                  ? const Center(
+                      child: SizedBox(
+                        width: 28,
+                        height: 28,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: Colors.black54,
+                        ),
+                      ),
+                    )
+                  : null,
             ),
           ),
           _BottomShortcut(
