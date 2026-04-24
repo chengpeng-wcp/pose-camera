@@ -29,20 +29,16 @@ apps/
 
 ## 当前阶段
 
-当前仓库已进入 MVP 联调阶段，前后端基础骨架、数据库初始数据和第一条移动端姿势库联调链路已经打通。
+M3 + M4 核心链路完成，MVP 主流程代码完备，待真机验证。
 
 ### 已完成
 
-- `apps/api` 已完成 NestJS + PostgreSQL + Prisma 基础搭建
-- PostgreSQL 容器、Prisma migration、应用启动和健康检查已验证通过
-- 已补充默认 seed 数据，可用于本地联调
-- `categories / poses / users / favorites` 已接入真实 Prisma 查询
-- `apps/mobile` 已完成姿势库页面对真实 API 的接入
-- 移动端已支持从 Pose Library 选择姿势并回传到 Camera 页面展示
+- `apps/api`：NestJS + PostgreSQL + Prisma 全部核心接口均为真实数据库查询（categories / poses / users / favorites / reference-templates）；keypoints 数据结构已在 seed 中定义
+- `apps/mobile`：Camera 页面集成 ML Kit Pose Detection（stream 模式），实时检测人体关键点，计算与选中姿势的相似度（0–100%），骨架叠层可视化；分数 ≥ 85% 持续约 1 秒后自动拍摄；Album 展示真实拍摄结果；完整流程：选姿势 → 骨架对齐 → 自动抓拍 → 相册查看
 
 ### 当前建议
 
-1. 继续打通 Camera 主链路，把“选姿势 -> 对齐拍摄 -> 保存到相册”串起来
-2. 补充 `referenceTemplates` 与 `uploads` 的真实接口
-3. 开始接入 `users/me`、`favorites` 到移动端个人页和收藏链路
-4. 为后续 ML Kit 姿态识别预留 overlay、关键点和匹配结果的数据结构
+1. 真机验证 ML Kit 骨架检测与坐标对齐（优先 Android）
+2. 根据实测调优相似度阈值与计算算法（当前为简单归一化距离）
+3. AlbumStore 持久化（解决重启后照片列表丢失）
+4. 完善 Profile / 收藏前端集成（`users/me`、`favorites` 接口已就绪）
