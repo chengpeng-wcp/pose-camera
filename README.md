@@ -29,16 +29,16 @@ apps/
 
 ## 当前阶段
 
-M3 拍摄主链路基本完成，准备进入 M4（ML Kit 姿态识别接入）。
+M3 + M4 核心链路完成，MVP 主流程代码完备，待真机验证。
 
 ### 已完成
 
 - `apps/api`：NestJS + PostgreSQL + Prisma 全部核心接口均为真实数据库查询（categories / poses / users / favorites / reference-templates）；keypoints 数据结构已在 seed 中定义
-- `apps/mobile`：Camera 页面已完整实现拍摄与本地保存；Album 页面展示真实拍摄结果；Pose Library 接入真实 API；选姿势 → 对齐 → 拍摄 → 查看相册主链路已闭环
+- `apps/mobile`：Camera 页面集成 ML Kit Pose Detection（stream 模式），实时检测人体关键点，计算与选中姿势的相似度（0–100%），骨架叠层可视化；分数 ≥ 85% 持续约 1 秒后自动拍摄；Album 展示真实拍摄结果；完整流程：选姿势 → 骨架对齐 → 自动抓拍 → 相册查看
 
 ### 当前建议
 
-1. 接入 ML Kit Pose Detection，在 Camera overlay 层输出人体关键点
-2. 基于已有 keypoints JSON 格式实现姿势相似度计算与反馈 UI
+1. 真机验证 ML Kit 骨架检测与坐标对齐（优先 Android）
+2. 根据实测调优相似度阈值与计算算法（当前为简单归一化距离）
 3. AlbumStore 持久化（解决重启后照片列表丢失）
 4. 完善 Profile / 收藏前端集成（`users/me`、`favorites` 接口已就绪）

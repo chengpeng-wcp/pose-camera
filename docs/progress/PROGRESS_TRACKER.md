@@ -8,7 +8,7 @@
 
 - 项目名称：Pose鸭
 - 当前日期：2026-04-24
-- 当前阶段：M3 基本完成，准备进入 M4（ML Kit 姿态识别）
+- 当前阶段：M4 进行中（ML Kit 姿态识别）
 - 总体状态：进行中
 
 ## 3. 当前已完成
@@ -69,43 +69,63 @@
   - 支持选择模式删除（文件系统与状态同步）
   - 每张照片绑定拍摄时的姿势标题
 
+### 3.5 ML Kit 姿态识别接入（M4）
+
+- 新增 `google_mlkit_pose_detection: ^0.12.0` 依赖
+- 新增 `PoseDetectorService`（`camera/data/`）：
+  - 封装 ML Kit PoseDetector（stream 模式）
+  - 处理 Android NV21 / iOS BGRA8888 帧格式转换
+  - 将关键点坐标从相机原始空间转换为归一化 [0,1]（含旋转变换）
+  - 内置 `_busy` 标志防止帧处理并发
+- 新增 `PoseSimilarity`（`camera/data/`）：
+  - 基于归一化欧式距离计算检测骨架与模板骨架相似度（0–1）
+- 新增 `SkeletonOverlay` widget（`camera/presentation/widgets/`）：
+  - CustomPainter 绘制实时骨架线段与关键点（颜色随分数变化：红→黄→绿）
+  - 顶部居中展示百分比分数徽章
+  - 分数 ≥ 85% 时底部展示"Hold still!"自动抓拍进度条
+- `PoseItem` 模型新增 `keypoints` 字段，解析 API 已返回的归一化关键点数组（单人姿势）
+- Camera 页面集成完毕：
+  - 相机初始化后启动 `startImageStream`，每 3 帧处理一次（≈10fps）
+  - 实时计算与选中姿势的相似度，`SkeletonOverlay` 叠加在参考图与 UI 控件之间
+  - 连续 15 帧（≈1s）匹配度 ≥ 85% 时自动拍摄
+  - 拍摄前停流、完成后恢复
+
 ## 4. 当前待完成
 
-### 4.1 已知局限（非阻塞，可按需推进）
+### 4.1 ML Kit 调优（M4 后续）
+
+- 首次启动需下载 ML Kit 模型（需联网），可考虑离线捆绑模型
+- 相似度计算目前为简单归一化距离，可改进为尺度不变比较（按躯干高度归一化）
+- 自动抓拍阈值（85%/15帧）需真机测试后校准
+- 前置摄像头使用时坐标镜像问题待验证
+
+### 4.2 已知局限（非阻塞）
 
 - `AlbumStore` 为纯内存存储，应用重启后照片列表丢失（文件仍在磁盘，但不自动恢复）
-- Album 页面"保存到手机相册"按钮仅弹 Toast，无真实系统相册写入（需 `gal` 或 `image_gallery_saver` 插件）
-- `GET /api/reference-templates` 后端已完成，但 Camera 页面尚未调用（当前参考图直接使用 Pose 的 `sampleImageUrl`）
+- Album 页面"保存到手机相册"按钮仅弹 Toast，无真实系统相册写入
+- `GET /api/reference-templates` 后端已完成，Camera 页面暂未调用（参考图直接使用 Pose 的 `sampleImageUrl`）
 
-### 4.2 前端集成缺口
+### 4.3 前端集成缺口
 
 - Profile 页面未调用 `GET /api/users/me`（当前为纯静态 UI）
 - 无收藏页面，`GET /api/favorites` 后端已就绪但前端完全未接入
-- 登录页面（`LoginPage`）三种登录方式均为空函数，无 OAuth 集成
-- 会员页面（`MembershipPage`）"开通"按钮无回调，无支付集成
-
-### 4.3 姿态识别准备（M4 前置）
-
-- 姿势关键点数据格式已在 Prisma schema 和 seed 中定义（`PoseKeypoint` 表，JSON 格式）
-- 需明确关键点坐标系与 ML Kit 输出的对齐方式
-- 需定义姿势相似度计算规则（关键点距离 / 角度）
-- 需定义自动抓拍阈值、稳定帧数与倒计时策略
-- 需在 Camera overlay 层规划关键点绘制与反馈 UI
+- 登录页面三种登录方式均为空函数，无 OAuth 集成
+- 会员页面"开通"按钮无回调，无支付集成
 
 ### 4.4 后端补齐
 
-- `POST /api/uploads/sign` 需接入真实云存储（S3 / OSS），或确认 MVP 阶段仅用本地存储
-- 用户认证机制缺失（`/api/users/me` 直接返回第一个用户，无 token/session 校验）
-- 收藏的增删接口（POST/DELETE `/api/favorites`）尚未实现
+- `POST /api/uploads/sign` 仍为占位实现（返回示例 URL）
+- 用户认证机制缺失（`/api/users/me` 直接返回第一个用户，无 token 校验）
+- 收藏增删接口（POST/DELETE `/api/favorites`）尚未实现
 
 ## 5. 下一步建议
 
 建议按以下顺序推进：
 
-1. **接入 ML Kit**（M4 核心）：在 Camera 页面引入 `google_mlkit_pose_detection`，输出人体关键点并在 overlay 绘制
-2. **定义姿势匹配规则**：根据 seed 中已有的 keypoints JSON 格式实现相似度计算
-3. **AlbumStore 持久化**：用 `shared_preferences` 或 SQLite 存储照片路径，解决重启丢失问题
-4. **"保存到手机相册"真实实现**：接入 `gal` 插件
+1. **真机验证 ML Kit**：在 Android/iOS 真机上跑通骨架检测，验证坐标对齐与前置摄像头镜像处理
+2. **相似度算法改进**：引入尺度归一化（按躯干长度对齐），提升不同身高/距离用户的匹配精度
+3. **AlbumStore 持久化**：用 `shared_preferences` 存储照片路径列表，解决重启丢失问题
+4. **"保存到手机相册"**：接入 `gal` 插件写入系统相册
 5. **Profile / 收藏前端集成**：调用 `users/me` 和 `favorites` 接口，补齐个人中心体验
 
 ## 6. 里程碑规划
@@ -141,13 +161,14 @@
 
 ### M4：姿态识别闭环
 
-- 接入 ML Kit Pose Detection
-- 输出人体关键点并在 overlay 绘制
-- 实现姿势相似度计算
-- 实现相似度反馈 UI
-- 实现自动抓拍（阈值 + 倒计时）
+- 接入 ML Kit Pose Detection（✅ 已完成）
+- 输出人体关键点并在 overlay 绘制（✅ 已完成）
+- 实现姿势相似度计算（✅ 已完成，基础版）
+- 实现相似度反馈 UI（✅ 已完成：分数徽章 + 进度条）
+- 实现自动抓拍（✅ 已完成：85%/15帧阈值）
+- 待补：真机验证 + 相似度算法改进（尺度归一化）
 
-状态：**未开始**
+状态：**基本完成**（核心链路已通，算法精度待真机调优）
 
 ## 7. 风险与注意事项
 
@@ -182,4 +203,4 @@
 
 ## 9. 当前结论
 
-Pose鸭 已完成 M3 拍摄主链路核心部分：Camera 页面可正常拍摄并将照片保存到应用目录，Album 页面可展示真实拍摄结果，选姿势→对齐→拍摄→查看相册的完整闭环已经跑通。后端所有核心查询接口（categories、poses、users、favorites、reference-templates）均已接入真实数据库，keypoints 数据结构也已在 seed 中定义。下一步应直接进入 M4，在 Camera overlay 层接入 ML Kit Pose Detection，输出关键点并实现姿势匹配反馈。
+Pose鸭 已完成 M3 + M4 核心链路：Camera 页面支持实时骨架检测、姿势相似度评分（0–100%）、分数可视化反馈，以及分数 ≥ 85% 持续约 1 秒后自动拍摄。选姿势→对齐→骨架匹配→自动抓拍→查看相册的完整 MVP 流程已代码完备。下一步应以真机验证为优先，重点确认坐标对齐正确性，并根据实测反馈调优相似度阈值与算法。
