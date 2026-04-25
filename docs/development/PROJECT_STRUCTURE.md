@@ -10,6 +10,8 @@
 pose-camera/
   docs/
     development/
+      CAMERA_PARITY_BASELINE.md
+      CAMERA_DEVICE_QA_CHECKLIST.md
       PROJECT_STRUCTURE.md
       TECHNICAL_DESIGN.md
     progress/
@@ -64,7 +66,7 @@ pose-camera/
 
 ## 4. 移动端目录建议
 
-`apps/mobile` 推荐采用 feature-first 结构：
+`apps/mobile` 推荐采用 feature-first 结构。相机模块已引入原生平台能力，因此除 Flutter `lib/` 外，还会涉及 `ios/Runner` 与 `android/app/src/main/kotlin` 下的原生实现：
 
 ```text
 apps/mobile/
@@ -72,8 +74,21 @@ apps/mobile/
     app/
     core/
     features/
+      camera/
+        native_camera/
+        presentation/
+        data/
     shared/
     l10n/
+
+  ios/
+    Runner/
+      NativeCameraPlugin.swift
+
+  android/
+    app/src/main/kotlin/com/example/pose_camera_mobile/
+      MainActivity.kt
+      camera/
 
   test/
   pubspec.yaml
@@ -106,6 +121,7 @@ apps/mobile/
 
 每个 feature 内建议再拆为：
 
+- `native_camera/`：Flutter 与原生相机的 bridge、状态模型、PlatformView 包装（仅相机模块需要）
 - `presentation/`
 - `domain/`
 - `data/`

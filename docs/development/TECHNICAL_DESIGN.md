@@ -13,7 +13,7 @@
 - 状态管理：Riverpod
 - 网络层：Dio
 - 本地存储：Hive 或 Isar
-- 相机能力：camera 插件
+- 相机能力：原生相机引擎（iOS AVFoundation / Android CameraX）+ Flutter PlatformView
 - 震动反馈：haptic feedback 相关插件
 
 选择 Flutter 的原因：
@@ -21,6 +21,7 @@
 - 同时支持 iOS 和 Android，适合快速完成 MVP
 - 相机叠层、手势缩放拖拽、动画反馈能力较强
 - 相比 Web 技术栈，更适合高频实时图像交互场景
+- 系统相机级画质、变焦和镜头控制下沉到原生层，Flutter 只负责业务 UI 和 pose 叠层
 
 ### 2.2 姿态识别与视觉能力
 
@@ -80,7 +81,7 @@ flowchart LR
   U["用户"] --> A["Flutter App"]
 
   subgraph Client["移动端客户端"]
-    A --> C["Camera 预览层"]
+    A --> C["Native Camera View 原生预览层"]
     A --> O["Pose Overlay 引导层"]
     A --> G["Gesture Controller 手势控制"]
     A --> P["Pose Engine 姿态识别"]
@@ -103,13 +104,20 @@ flowchart LR
 
 ### 3.1 客户端职责
 
-- 相机预览与拍摄
+- 原生相机预览与高质量拍摄
 - 姿势轮廓叠层渲染
 - 拖拽、缩放、镜像与锁定
 - 基础相机能力控制，包括前后摄切换、闪光灯、实况、倒计时、网格
-- 实时姿态识别与相似度计算
+- 低分辨率旁路分析帧上的实时姿态识别与相似度计算
 - 自动倒计时抓拍
 - 原始成片保存
+
+### 3.1.1 相机体验硬性原则
+
+- App 相机体验不得明显低于系统相机，包括画质、变焦、翻转、闪光灯、倒计时、网格和快门响应。
+- 最终照片必须来自原生高质量拍照输出，不能使用预览帧或 pose 分析帧。
+- 变焦控制必须由原生相机层维护连续状态，Flutter 侧不能高频驱动硬件 zoom。
+- pose 检测只能作为旁路能力，不能影响主预览和主拍照质量。
 
 ### 3.2 服务端职责
 
@@ -222,6 +230,9 @@ lib/
 
   features/
     camera/
+      native_camera/
+        native_camera_controller.dart
+        native_camera_view.dart
       presentation/
         pages/
         widgets/
@@ -263,9 +274,9 @@ lib/
 
 ## 6. 核心模块设计建议
 
-### 6.1 CameraControllerService
+### 6.1 NativeCameraController
 
-负责封装相机初始化、生命周期管理、拍摄调用和预览状态维护。
+负责通过 `MethodChannel` 封装原生相机初始化、生命周期管理、拍摄调用、变焦、闪光灯和前后摄切换。
 
 建议统一纳管以下基础拍摄状态：
 
@@ -275,6 +286,12 @@ lib/
 - 倒计时配置
 - 网格显示状态
 - 相册入口与最近照片缩略图状态
+
+原生实现职责：
+
+- iOS 使用 `AVCaptureSession`、`AVCapturePhotoOutput`、`AVCaptureVideoDataOutput`
+- Android 使用 CameraX `Preview`、`ImageCapture`、`ImageAnalysis`
+- 高质量拍照输出与低分辨率 pose 分析流分离
 
 ### 6.2 OverlayTransformController
 
@@ -301,7 +318,7 @@ lib/
 ### 阶段一：拍摄主链路打通
 
 - Flutter 工程初始化
-- 相机预览能力接入
+- 原生相机预览能力接入
 - 前后摄切换、闪光灯、实况、倒计时、网格等基础能力接入
 - 姿势叠层渲染
 - 拖拽、缩放、镜像、透明度、锁定
@@ -336,7 +353,7 @@ lib/
 - 姿态识别 MVP 首选 ML Kit
 - 服务端首选 NestJS + PostgreSQL + Prisma
 - MVP 不引入微服务
-- 相机模块需同时覆盖姿势引导能力与手机相机基础能力
+- 相机模块必须以系统相机体验为硬性基线，核心拍摄链路采用原生相机引擎
 - 识别逻辑以端侧实时处理为核心原则
 
 该选型优先保证 MVP 的交付速度、实时体验与隐私约束，同时为后续视频模式和内容运营留出扩展空间。
