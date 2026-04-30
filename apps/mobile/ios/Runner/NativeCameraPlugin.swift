@@ -43,18 +43,15 @@ final class CameraPreviewView: UIView {
   }
 }
 
-final class NativeCameraPlatformView: NSObject, FlutterPlatformView, AVCapturePhotoCaptureDelegate, AVCaptureVideoDataOutputSampleBufferDelegate {
+final class NativeCameraPlatformView: NSObject, FlutterPlatformView, AVCapturePhotoCaptureDelegate {
   private let previewView: CameraPreviewView
   private let session = AVCaptureSession()
   private let photoOutput = AVCapturePhotoOutput()
-  private let videoOutput = AVCaptureVideoDataOutput()
   private let sessionQueue = DispatchQueue(label: "pose_camera.ios.session")
-  private let analysisQueue = DispatchQueue(label: "pose_camera.ios.analysis")
   private let channel: FlutterMethodChannel
 
   private var currentPosition: AVCaptureDevice.Position = .back
   private var flashMode = "off"
-  private var poseAssistEnabled = true
   private var captureResult: FlutterResult?
 
   init(frame: CGRect, viewId: Int64, messenger: FlutterBinaryMessenger) {
@@ -93,12 +90,6 @@ final class NativeCameraPlatformView: NSObject, FlutterPlatformView, AVCapturePh
       let args = call.arguments as? [String: Any]
       let zoom = args?["zoom"] as? Double ?? 1
       setZoom(zoom, result: result)
-    case "setPoseAssistEnabled":
-      if let args = call.arguments as? [String: Any],
-         let enabled = args["enabled"] as? Bool {
-        poseAssistEnabled = enabled
-      }
-      result(nil)
     case "dispose":
       dispose()
       result(nil)
@@ -149,12 +140,6 @@ final class NativeCameraPlatformView: NSObject, FlutterPlatformView, AVCapturePh
       if #available(iOS 13.0, *) {
         photoOutput.maxPhotoQualityPrioritization = .quality
       }
-    }
-
-    videoOutput.alwaysDiscardsLateVideoFrames = true
-    videoOutput.setSampleBufferDelegate(self, queue: analysisQueue)
-    if session.canAddOutput(videoOutput) {
-      session.addOutput(videoOutput)
     }
 
     currentPosition = position
@@ -226,16 +211,6 @@ final class NativeCameraPlatformView: NSObject, FlutterPlatformView, AVCapturePh
     captureResult = nil
   }
 
-  func captureOutput(
-    _ output: AVCaptureOutput,
-    didOutput sampleBuffer: CMSampleBuffer,
-    from connection: AVCaptureConnection
-  ) {
-    guard poseAssistEnabled else { return }
-    // Reserved for low-resolution pose analysis. The high-quality photo
-    // output remains independent from this sidecar stream.
-  }
-
   private func switchCamera(result: @escaping FlutterResult) {
     let nextPosition: AVCaptureDevice.Position = currentPosition == .back ? .front : .back
     sessionQueue.async {
@@ -298,7 +273,6 @@ final class NativeCameraPlatformView: NSObject, FlutterPlatformView, AVCapturePh
       "maxZoom": maxZoom,
       "currentZoom": currentZoom,
       "flashMode": flashMode,
-      "poseAssistEnabled": poseAssistEnabled,
       "zoomPresets": presets,
     ]
   }

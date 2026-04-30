@@ -60,10 +60,25 @@ export class PosesService {
         isFeatured: pose.isFeatured,
         categories: pose.categories.map((relation) => relation.category),
         keypointVersion: pose.keypoints[0]?.version ?? null,
-        keypoints: pose.keypoints[0]?.keypointsJson ?? null,
+        keypoints: this.keypointsForClient(pose.keypoints[0]?.keypointsJson),
         outline: pose.keypoints[0]?.outlineJson ?? null,
       })),
     };
+  }
+
+  /** MVP：双人等结构在库内可能是 { primary, secondary }，客户端只消费关节数组。 */
+  private keypointsForClient(raw: unknown): unknown[] | null {
+    if (raw == null) {
+      return null;
+    }
+    if (Array.isArray(raw)) {
+      return raw;
+    }
+    if (typeof raw === 'object' && raw !== null && 'primary' in raw) {
+      const primary = (raw as { primary?: unknown }).primary;
+      return Array.isArray(primary) ? primary : null;
+    }
+    return null;
   }
 
   private mapDifficultyToLevel(difficulty: number) {

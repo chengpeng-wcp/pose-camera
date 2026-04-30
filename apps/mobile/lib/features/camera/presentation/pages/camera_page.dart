@@ -6,9 +6,11 @@ import 'package:permission_handler/permission_handler.dart';
 import '../../../../app/router.dart';
 import '../../../album/data/album_models.dart';
 import '../../../album/data/album_store.dart';
+import '../../../pose_library/data/pose_library_models.dart';
 import '../../../pose_library/presentation/pose_selection_store.dart';
 import '../../native_camera/native_camera_controller.dart';
 import '../../native_camera/native_camera_view.dart';
+import '../widgets/template_pose_overlay.dart';
 
 class CameraPage extends StatefulWidget {
   const CameraPage({super.key});
@@ -22,7 +24,6 @@ class _CameraPageState extends State<CameraPage> {
   bool _permissionDenied = false;
   bool _isTakingPhoto = false;
   bool _showGrid = true;
-  bool _poseAssistEnabled = true;
   int _timerSeconds = 0;
   int _countdownRemaining = 0;
   double _baseScaleZoom = 1.0;
@@ -76,12 +77,6 @@ class _CameraPageState extends State<CameraPage> {
       NativeFlashMode.torch => NativeFlashMode.off,
     };
     await _cameraController.setFlashMode(next);
-  }
-
-  Future<void> _togglePoseAssist() async {
-    final next = !_poseAssistEnabled;
-    setState(() => _poseAssistEnabled = next);
-    await _cameraController.setPoseAssistEnabled(next);
   }
 
   void _onScaleStart(ScaleStartDetails details) {
@@ -192,6 +187,12 @@ class _CameraPageState extends State<CameraPage> {
                         ),
                       ),
                       if (_showGrid) const Positioned.fill(child: _GridOverlay()),
+                      ValueListenableBuilder<PoseItem?>(
+                        valueListenable: PoseSelectionStore.selectedPose,
+                        builder: (context, selectedPose, _) {
+                          return TemplatePoseOverlay(pose: selectedPose);
+                        },
+                      ),
                       if (_countdownRemaining > 0)
                         Positioned.fill(
                           child: Center(
@@ -212,7 +213,6 @@ class _CameraPageState extends State<CameraPage> {
                           flashMode: state.flashMode,
                           timerSeconds: _timerSeconds,
                           showGrid: _showGrid,
-                          poseAssistEnabled: _poseAssistEnabled,
                           onFlip: _switchCamera,
                           onFlash: _cycleFlash,
                           onTimer: () {
@@ -220,7 +220,6 @@ class _CameraPageState extends State<CameraPage> {
                             setState(() => _timerSeconds = _timerOptions[idx]);
                           },
                           onGrid: () => setState(() => _showGrid = !_showGrid),
-                          onPose: _togglePoseAssist,
                         ),
                       ),
                       Positioned(
@@ -304,23 +303,19 @@ class _ActionRail extends StatelessWidget {
     required this.flashMode,
     required this.timerSeconds,
     required this.showGrid,
-    required this.poseAssistEnabled,
     required this.onFlip,
     required this.onFlash,
     required this.onTimer,
     required this.onGrid,
-    required this.onPose,
   });
 
   final NativeFlashMode flashMode;
   final int timerSeconds;
   final bool showGrid;
-  final bool poseAssistEnabled;
   final VoidCallback onFlip;
   final VoidCallback onFlash;
   final VoidCallback onTimer;
   final VoidCallback onGrid;
-  final VoidCallback onPose;
 
   @override
   Widget build(BuildContext context) {
@@ -353,7 +348,6 @@ class _ActionRail extends StatelessWidget {
         item(flash.$1, flash.$2, onFlash),
         item(Icons.timer_outlined, timerSeconds == 0 ? 'Timer Off' : 'Timer ${timerSeconds}s', onTimer),
         item(showGrid ? Icons.grid_on_outlined : Icons.grid_off_outlined, showGrid ? 'Grid On' : 'Grid Off', onGrid),
-        item(poseAssistEnabled ? Icons.self_improvement_outlined : Icons.self_improvement, poseAssistEnabled ? 'Pose On' : 'Pose Off', onPose),
       ],
     );
   }
