@@ -3,11 +3,9 @@ package com.example.pose_camera_mobile.camera
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
-import android.util.Size
 import android.view.View
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
-import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
@@ -20,8 +18,6 @@ import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.platform.PlatformView
 import java.io.File
-import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -33,15 +29,12 @@ class NativeCameraPlatformView(
 ) : PlatformView, MethodChannel.MethodCallHandler {
     private val previewView = PreviewView(context)
     private val channel = MethodChannel(messenger, "pose_camera/native_camera_$viewId")
-    private val cameraExecutor: ExecutorService = Executors.newSingleThreadExecutor()
 
     private var cameraProvider: ProcessCameraProvider? = null
     private var camera: Camera? = null
     private var imageCapture: ImageCapture? = null
-    private var imageAnalysis: ImageAnalysis? = null
     private var lensFacing = CameraSelector.LENS_FACING_BACK
     private var flashMode = "off"
-    private var poseAssistEnabled = true
 
     init {
         previewView.scaleType = PreviewView.ScaleType.FILL_CENTER
@@ -53,7 +46,6 @@ class NativeCameraPlatformView(
     override fun dispose() {
         channel.setMethodCallHandler(null)
         cameraProvider?.unbindAll()
-        cameraExecutor.shutdown()
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -70,10 +62,6 @@ class NativeCameraPlatformView(
             "setZoomLevel" -> {
                 val zoom = call.argument<Double>("zoom") ?: 1.0
                 setZoomLevel(zoom, result)
-            }
-            "setPoseAssistEnabled" -> {
-                poseAssistEnabled = call.argument<Boolean>("enabled") ?: true
-                result.success(null)
             }
             "dispose" -> {
                 dispose()
@@ -117,25 +105,12 @@ class NativeCameraPlatformView(
             .setJpegQuality(100)
             .build()
 
-        imageAnalysis = ImageAnalysis.Builder()
-            .setTargetResolution(Size(640, 480))
-            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-            .build()
-            .also { analysis ->
-                analysis.setAnalyzer(cameraExecutor) { imageProxy ->
-                    // Low-resolution sidecar stream reserved for pose detection.
-                    // Closing immediately keeps it from competing with photo capture.
-                    imageProxy.close()
-                }
-            }
-
         provider.unbindAll()
         camera = provider.bindToLifecycle(
             lifecycleOwner,
             selector,
             preview,
-            imageCapture,
-            imageAnalysis
+            imageCapture
         )
         applyFlashMode()
     }
@@ -240,7 +215,6 @@ class NativeCameraPlatformView(
             "maxZoom" to maxZoom,
             "currentZoom" to currentZoom,
             "flashMode" to flashMode,
-            "poseAssistEnabled" to poseAssistEnabled,
             "zoomPresets" to presets
         )
     }

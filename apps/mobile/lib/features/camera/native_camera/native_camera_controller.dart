@@ -131,12 +131,6 @@ class NativeCameraController extends ChangeNotifier {
     _updateState(rawState);
   }
 
-  Future<void> setPoseAssistEnabled(bool enabled) async {
-    await _channel?.invokeMethod<void>('setPoseAssistEnabled', {
-      'enabled': enabled,
-    });
-  }
-
   Future<void> setZoomLevel(double zoom) async {
     final clamped = zoom.clamp(_state.minZoom, _state.maxZoom).toDouble();
     _pendingZoom = clamped;
